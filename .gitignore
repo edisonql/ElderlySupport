@@ -1,0 +1,62 @@
+# 依赖
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 环境变量
+.env
+.env.local
+.env.*.local
+
+# 构建产物
+dist/
+build/
+out/
+.next/
+
+# 日志
+logs/
+*.log
+
+# 操作系统
+.DS_Store
+Thumbs.db
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 测试
+coverage/
+.nyc_output/
+
+# Prisma
+prisma/migrations/*_*
+
+# Docker
+.dockerignore
+
+# 临时文件
+tmp/
+temp/
+*.tmp
+
+# 上传文件（开发环境）
+backend/uploads/
+uploads/
+
+# 音频转换临时文件
+backend/temp/
+
+# uni-app
+unpackage/
+.hbuilderx/
+
+# 微信小程序
+project.private.config.json
+

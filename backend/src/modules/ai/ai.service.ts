@@ -1,0 +1,184 @@
+import { Injectable, NotFoundException, Logger, BadRequestException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { Conversation, ConversationDocument } from './schemas/conversation.schema';
+import { SparkService } from './services/spark.service';
+import { SpeechRecognitionService } from './services/speech-recognition.service';
+import { ChatDto } from './dto/chat.dto';
+import { VoiceToTextDto } from './dto/voice-to-text.dto';
+
+/**
+ * AI服务
+ * 处理AI对话的业务逻辑
+ */
+@Injectable()
+export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
+  constructor(
+    @InjectModel(Conversation.name) private conversationModel: Model<ConversationDocument>,
+    private sparkService: SparkService,
+    private speechRecognitionService: SpeechRecognitionService,
+  ) {}
+
+  /**
+   * 发送聊天消息
+   */
+  async chat(userId: string, dto: ChatDto) {
+    let conversation: ConversationDocument | null;
+
+    // 如果提供了conversationId，则继续之前的对话
+    if (dto.conversationId) {
+      conversation = await this.conversationModel.findById(dto.conversationId).exec();
+      
+      if (!conversation || conversation.userId !== userId) {
+        throw new NotFoundException('对话不存在');
+      }
+      
+      if (conversation.status !== 1) {
+        throw new NotFoundException('对话已结束');
+      }
+    } else {
+      // 创建新对话
+      conversation = new this.conversationModel({
+        userId,
+        messages: [],
+        status: 1,
+      });
+    }
+
+    // 添加用户消息
+    conversation.messages.push({
+      role: 'user',
+      content: dto.message,
+      timestamp: new Date(),
+    });
+
+    // 调用AI服务获取回复
+    const messages = conversation.messages.map((msg) => ({
+      role: msg.role,
+      content: msg.content,
+    }));
+    
+    const aiReply = await this.sparkService.chat(messages);
+
+    // 添加AI回复
+    conversation.messages.push({
+      role: 'assistant',
+      content: aiReply,
+      timestamp: new Date(),
+    });
+
+    // 保存对话
+    await conversation.save();
+
+    this.logger.log(`用户 ${userId} 与AI对话: ${conversation._id}`);
+
+    return {
+      conversationId: conversation._id.toString(),
+      message: aiReply,
+      messageCount: conversation.messages.length,
+    };
+  }
+
+  /**
+   * 获取对话历史
+   */
+  async getConversation(userId: string, conversationId: string) {
+    const conversation = await this.conversationModel.findById(conversationId).exec();
+
+    if (!conversation || conversation.userId !== userId) {
+      throw new NotFoundException('对话不存在');
+    }
+
+    return {
+      conversationId: conversation._id.toString(),
+      messages: conversation.messages,
+      status: conversation.status,
+      createdAt: (conversation as any).createdAt,
+      updatedAt: (conversation as any).updatedAt,
+    };
+  }
+
+  /**
+   * 获取用户的对话列表
+   */
+  async getConversations(userId: string, page: number = 1, limit: number = 10) {
+    const skip = (page - 1) * limit;
+
+    const [conversations, total] = await Promise.all([
+      this.conversationModel
+        .find({ userId })
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean()
+        .exec(),
+      this.conversationModel.countDocuments({ userId }).exec(),
+    ]);
+
+    const list = conversations.map((conv) => ({
+      conversationId: conv._id.toString(),
+      messageCount: conv.messages.length,
+      lastMessage: conv.messages[conv.messages.length - 1]?.content || '',
+      status: conv.status,
+      createdAt: (conv as any).createdAt,
+      updatedAt: (conv as any).updatedAt,
+    }));
+
+    return {
+      list,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  /**
+   * 结束对话
+   */
+  async endConversation(userId: string, conversationId: string) {
+    const conversation = await this.conversationModel.findById(conversationId).exec();
+
+    if (!conversation || conversation.userId !== userId) {
+      throw new NotFoundException('对话不存在');
+    }
+
+    conversation.status = 2;
+    conversation.endedAt = new Date();
+    await conversation.save();
+
+    this.logger.log(`用户 ${userId} 结束对话: ${conversationId}`);
+
+    return { message: '对话已结束' };
+  }
+
+  /**
+   * 语音转文字
+   * 使用讯飞语音识别服务
+   */
+  async voiceToText(userId: string, dto: VoiceToTextDto) {
+    if (!dto.voiceUrl) {
+      throw new BadRequestException('语音URL不能为空');
+    }
+
+    this.logger.log(`用户 ${userId} 请求语音转文字: ${dto.voiceUrl}`);
+
+    try {
+      // 调用讯飞语音识别服务
+      const text = await this.speechRecognitionService.recognizeAudio(dto.voiceUrl);
+
+      this.logger.log(`语音识别完成，识别结果长度: ${text.length}`);
+
+      return {
+        text,
+        voiceUrl: dto.voiceUrl,
+      };
+    } catch (error) {
+      this.logger.error(`语音识别失败: ${error.message}`);
+      throw new BadRequestException('语音识别失败，请重试');
+    }
+  }
+}
+

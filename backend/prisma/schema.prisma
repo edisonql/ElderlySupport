@@ -1,0 +1,448 @@
+// Prisma Schema
+// 数据库模型定义
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== 用户模块 ====================
+
+model User {
+  id        BigInt    @id @default(autoincrement())
+  phone     String    @unique @db.VarChar(20)
+  password  String?   @db.VarChar(255)
+  nickname  String    @db.VarChar(50)
+  avatar    String?   @db.VarChar(500)
+  realName  String?   @db.VarChar(50)
+  gender    Int       @default(0) @db.SmallInt // 0未知,1男,2女
+  birthDate DateTime? @db.Date
+  idCard    String?   @db.VarChar(18)
+  address   String?   @db.VarChar(200)
+  bio       String?   @db.Text
+
+  // 设置
+  fontSize   Int     @default(2) @db.SmallInt
+  voiceSpeed Int     @default(2) @db.SmallInt
+  nightMode  Boolean @default(false)
+
+  // 状态
+  status      Int       @default(1) @db.SmallInt // 0禁用,1正常
+  role        Int       @default(1) @db.SmallInt // 1老人,2家人,3服务人员,4管理员
+  vipLevel    Int       @default(0) @db.SmallInt
+  vipExpireAt DateTime?
+
+  // 位置
+  province         String?   @db.VarChar(50)
+  city             String?   @db.VarChar(50)
+  district         String?   @db.VarChar(50)
+  longitude        Decimal?  @db.Decimal(10, 6)
+  latitude         Decimal?  @db.Decimal(10, 6)
+  lastLocationTime DateTime?
+
+  // 统计
+  storyCount        Int @default(0)
+  healthRecordCount Int @default(0)
+  orderCount        Int @default(0)
+
+  // 时间
+  lastLoginAt  DateTime?
+  lastActiveAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  // 关联
+  elderFamilies        UserFamily[]          @relation("ElderFamilies")
+  familyMembers        UserFamily[]          @relation("FamilyMembers")
+  settings             UserSetting?
+  healthRecords        HealthRecord[]
+  medicines            Medicine[]
+  medicineRecords      MedicineRecord[]
+  groupMembers         GroupMember[]
+  orders               Order[]
+  payments             Payment[]
+  reviews              Review[]
+  activityParticipants ActivityParticipant[]
+
+  @@index([phone])
+  @@index([status])
+  @@index([role])
+  @@index([city])
+  @@map("users")
+}
+
+model UserFamily {
+  id          BigInt  @id @default(autoincrement())
+  elderId     BigInt
+  familyId    BigInt
+  relation    String  @db.VarChar(20)
+  isEmergency Boolean @default(false)
+  sortOrder   Int     @default(0)
+  status      Int     @default(1) @db.SmallInt
+
+  // 权限
+  canViewHealth    Boolean @default(true)
+  canViewLocation  Boolean @default(true)
+  canViewStory     Boolean @default(true)
+  canManageService Boolean @default(false)
+
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  elder  User @relation("ElderFamilies", fields: [elderId], references: [id])
+  family User @relation("FamilyMembers", fields: [familyId], references: [id])
+
+  @@unique([elderId, familyId])
+  @@index([elderId])
+  @@index([familyId])
+  @@index([isEmergency])
+  @@map("user_families")
+}
+
+model UserSetting {
+  id     BigInt @id @default(autoincrement())
+  userId BigInt @unique
+
+  // 提醒设置
+  medicineReminder    Boolean @default(true)
+  activityReminder    Boolean @default(true)
+  messageNotification Boolean @default(true)
+  familyNotification  Boolean @default(true)
+
+  // 隐私设置
+  storyDefaultPrivacy  Int     @default(1) @db.SmallInt // 0私密,1家人可见,2公开
+  showLocation         Boolean @default(true)
+  allowStrangerMessage Boolean @default(false)
+
+  // AI设置
+  aiVoiceType   String  @default("female_warm") @db.VarChar(20)
+  aiPersonality String  @default("warm") @db.VarChar(50)
+  aiProactive   Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("user_settings")
+}
+
+// ==================== 健康模块 ====================
+
+model HealthRecord {
+  id            BigInt   @id @default(autoincrement())
+  userId        BigInt
+  recordType    String   @db.VarChar(20) // blood_pressure, blood_sugar, weight
+  data          Json // JSONB存储具体数值
+  measureTime   DateTime
+  measureState  String?  @db.VarChar(20)
+  isAbnormal    Boolean  @default(false)
+  abnormalLevel Int?     @db.SmallInt
+  note          String?  @db.Text
+  location      String?  @db.VarChar(100)
+  source        String   @default("manual") @db.VarChar(20)
+  deviceId      String?  @db.VarChar(100)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, recordType])
+  @@index([measureTime])
+  @@index([isAbnormal])
+  @@map("health_records")
+}
+
+model Medicine {
+  id            BigInt    @id @default(autoincrement())
+  userId        BigInt
+  name          String    @db.VarChar(100)
+  dosage        String?   @db.VarChar(50)
+  frequency     String?   @db.VarChar(50)
+  usage         String?   @db.VarChar(100)
+  reminderTimes Json? // JSONB数组
+  startDate     DateTime  @db.Date
+  endDate       DateTime? @db.Date
+  note          String?   @db.Text
+  image         String?   @db.VarChar(500)
+  status        Int       @default(1) @db.SmallInt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id])
+  medicineRecords MedicineRecord[]
+
+  @@index([userId, status])
+  @@index([endDate])
+  @@map("medicines")
+}
+
+model MedicineRecord {
+  id          BigInt    @id @default(autoincrement())
+  medicineId  BigInt
+  userId      BigInt
+  plannedTime DateTime
+  actualTime  DateTime?
+  status      Int       @db.SmallInt // 0未服用,1已服用,2已跳过
+  note        String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  medicine Medicine @relation(fields: [medicineId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, plannedTime])
+  @@index([status])
+  @@index([medicineId])
+  @@map("medicine_records")
+}
+
+// ==================== 社交模块 ====================
+
+model Group {
+  id          BigInt  @id @default(autoincrement())
+  name        String  @db.VarChar(100)
+  description String? @db.Text
+  coverImage  String? @db.VarChar(500)
+  category    String? @db.VarChar(50)
+  creatorId   BigInt
+
+  // 位置
+  province  String?  @db.VarChar(50)
+  city      String?  @db.VarChar(50)
+  district  String?  @db.VarChar(50)
+  address   String?  @db.VarChar(200)
+  longitude Decimal? @db.Decimal(10, 6)
+  latitude  Decimal? @db.Decimal(10, 6)
+
+  tags Json? // JSONB数组
+
+  // 统计
+  memberCount   Int @default(0)
+  postCount     Int @default(0)
+  activityCount Int @default(0)
+
+  // 设置
+  isPublic    Boolean @default(true)
+  needApprove Boolean @default(true)
+  maxMembers  Int     @default(500)
+
+  status Int @default(1) @db.SmallInt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members    GroupMember[]
+  activities Activity[]
+
+  @@index([category])
+  @@index([city])
+  @@index([status])
+  @@map("groups")
+}
+
+model GroupMember {
+  id          BigInt  @id @default(autoincrement())
+  groupId     BigInt
+  userId      BigInt
+  role        Int     @default(1) @db.SmallInt // 1普通成员,2管理员,3组长
+  status      Int     @default(0) @db.SmallInt // 0待审核,1已通过,2已拒绝,3已退出
+  applyReason String? @db.Text
+
+  joinedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  group Group @relation(fields: [groupId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@unique([groupId, userId])
+  @@index([groupId, status])
+  @@index([userId])
+  @@map("group_members")
+}
+
+model Activity {
+  id          BigInt  @id @default(autoincrement())
+  groupId     BigInt
+  creatorId   BigInt
+  title       String  @db.VarChar(200)
+  description String? @db.Text
+  coverImage  String? @db.VarChar(500)
+
+  startTime DateTime
+  endTime   DateTime?
+
+  location  String   @db.VarChar(200)
+  longitude Decimal? @db.Decimal(10, 6)
+  latitude  Decimal? @db.Decimal(10, 6)
+
+  maxParticipants  Int?
+  participantCount Int     @default(0)
+  needApprove      Boolean @default(false)
+
+  isFree Boolean  @default(true)
+  fee    Decimal? @db.Decimal(10, 2)
+
+  status Int @default(1) @db.SmallInt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  group        Group                 @relation(fields: [groupId], references: [id])
+  participants ActivityParticipant[]
+
+  @@index([groupId])
+  @@index([startTime])
+  @@index([status])
+  @@map("activities")
+}
+
+model ActivityParticipant {
+  id           BigInt    @id @default(autoincrement())
+  activityId   BigInt
+  userId       BigInt
+  status       Int       @default(0) @db.SmallInt // 0已报名,1已签到,2已取消,3缺席
+  signInTime   DateTime?
+  cancelReason String?   @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  activity Activity @relation(fields: [activityId], references: [id])
+  user     User     @relation(fields: [userId], references: [id], map: "fk_participant_user")
+
+  @@unique([activityId, userId])
+  @@index([activityId, status])
+  @@index([userId])
+  @@map("activity_participants")
+}
+
+// ==================== 订单模块 ====================
+
+model Service {
+  id              BigInt  @id @default(autoincrement())
+  name            String  @db.VarChar(100)
+  category        String  @db.VarChar(50)
+  description     String? @db.Text
+  coverImage      String? @db.VarChar(500)
+  price           Decimal @db.Decimal(10, 2)
+  unit            String  @db.VarChar(20)
+  availableCities Json? // JSONB数组
+  status          Int     @default(1) @db.SmallInt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([category])
+  @@index([status])
+  @@map("services")
+}
+
+model Order {
+  id        BigInt @id @default(autoincrement())
+  orderNo   String @unique @db.VarChar(32)
+  userId    BigInt
+  serviceId BigInt
+
+  serviceTime         DateTime
+  serviceLocation     String?  @db.VarChar(200)
+  serviceDetail       Json?
+  specialRequirements String?  @db.Text
+
+  contactName  String @db.VarChar(50)
+  contactPhone String @db.VarChar(20)
+
+  originalPrice  Decimal @db.Decimal(10, 2)
+  discountAmount Decimal @default(0) @db.Decimal(10, 2)
+  finalPrice     Decimal @db.Decimal(10, 2)
+
+  status Int @default(0) @db.SmallInt // 0待支付,1待接单,2待服务,3服务中,4已完成,5已取消,6已退款
+
+  paidAt       DateTime?
+  acceptedAt   DateTime?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?   @db.Text
+
+  isReviewed Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id])
+  service  Service   @relation(fields: [serviceId], references: [id])
+  payments Payment[]
+  review   Review?
+
+  @@index([orderNo])
+  @@index([userId, status])
+  @@index([serviceTime])
+  @@map("orders")
+}
+
+model Payment {
+  id            BigInt  @id @default(autoincrement())
+  orderId       BigInt
+  userId        BigInt
+  paymentNo     String  @unique @db.VarChar(32)
+  amount        Decimal @db.Decimal(10, 2)
+  paymentMethod String  @db.VarChar(20) // wechat, alipay, balance
+
+  thirdPartyNo       String? @db.VarChar(64)
+  thirdPartyResponse String? @db.Text
+
+  status Int @default(0) @db.SmallInt // 0待支付,1已支付,2支付失败,3已退款
+
+  paidAt     DateTime?
+  refundedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@index([paymentNo])
+  @@index([orderId])
+  @@index([userId])
+  @@map("payments")
+}
+
+model Review {
+  id      BigInt  @id @default(autoincrement())
+  orderId BigInt  @unique
+  userId  BigInt
+  rating  Int     @db.SmallInt // 1-5星
+  content String? @db.Text
+  images  Json? // JSONB数组
+
+  serviceAttitude Int? @db.SmallInt
+  professionalism Int? @db.SmallInt
+  punctuality     Int? @db.SmallInt
+
+  isAnonymous Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@index([rating])
+  @@index([createdAt])
+  @@map("reviews")
+}
