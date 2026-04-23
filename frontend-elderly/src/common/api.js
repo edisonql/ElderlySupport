@@ -3,8 +3,8 @@
  */
 
 // API 基础地址
-const BASE_URL = process.env.NODE_ENV === 'development' 
-  ? 'http://192.168.18.20:3000/api/v1'
+const BASE_URL = process.env.NODE_ENV === 'development'
+  ? 'http://192.168.10.191:3000/api/v1'
   : 'https://api.elderlycare.com/api/v1';
 
 /**
@@ -14,13 +14,13 @@ function request(url, options = {}) {
   return new Promise((resolve, reject) => {
     // 获取 Token
     const token = uni.getStorageSync('token');
-    
+
     // 设置请求头
     const header = {
       'Content-Type': 'application/json',
       ...options.header,
     };
-    
+
     if (token) {
       header.Authorization = `Bearer ${token}`;
     }
@@ -51,7 +51,7 @@ function request(url, options = {}) {
               message = String(res.data.message);
             }
           }
-          
+
           uni.showToast({
             title: message,
             icon: 'none',
@@ -131,7 +131,7 @@ export function del(url) {
 export function upload(url, filePath, fileType = 'image') {
   return new Promise((resolve, reject) => {
     const token = uni.getStorageSync('token');
-    
+
     uni.uploadFile({
       url: `${BASE_URL}${url}`,
       filePath,
@@ -204,6 +204,27 @@ export default {
       create: (data) => post('/health/medicine-records', data),
     },
     reminders: () => get('/health/reminders/today'),
+  },
+
+  // 社交圈子
+  social: {
+    groups: {
+      list: (params) => get('/groups', params),
+      detail: (id) => get(`/groups/${id}`),
+      join: (id, data) => post(`/groups/${id}/join`, data || {}),
+      posts: {
+        list: (groupId, params) => get(`/groups/${groupId}/posts`, params),
+        create: (groupId, data) => post(`/groups/${groupId}/posts`, data),
+        like: (groupId, postId) => post(`/groups/${groupId}/posts/${postId}/like`),
+        comments: (groupId, postId, params) => get(`/groups/${groupId}/posts/${postId}/comments`, params),
+        addComment: (groupId, postId, data) => post(`/groups/${groupId}/posts/${postId}/comments`, data),
+      },
+    },
+    activities: {
+      list: (params) => get('/activities', params),
+      detail: (id) => get(`/activities/${id}`),
+      join: (id) => post(`/activities/${id}/join`),
+    },
   },
 
   // 文件上传

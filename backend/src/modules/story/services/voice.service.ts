@@ -36,7 +36,7 @@ export class VoiceService {
 
       // 调用讯飞语音听写API
       const result = await this.callXfyunASR(audioBuffer, audioFormat);
-      
+
       if (result) {
         this.logger.log(`语音转文字成功，长度: ${result.length}`);
         return result;
@@ -60,7 +60,7 @@ export class VoiceService {
     // 3. 分片发送音频数据
     // 4. 接收识别结果
     // 5. 关闭连接
-    
+
     this.logger.warn('讯飞语音听写API未完全实现，返回模拟数据');
     return '这是通过讯飞API识别的文字内容';
   }

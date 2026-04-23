@@ -32,7 +32,7 @@
         <text class="section-title">🎯 推荐活动</text>
         <text class="more" @click="goToActivities">更多 ></text>
       </view>
-      <view class="activity-list">
+      <view v-if="activities.length > 0" class="activity-list">
         <view
           v-for="activity in activities"
           :key="activity.id"
@@ -41,18 +41,21 @@
         >
           <image
             class="activity-image"
-            :src="activity.image"
+            :src="activity.coverImage || 'https://picsum.photos/400/300?random=act'"
             mode="aspectFill"
           ></image>
           <view class="activity-info">
             <text class="activity-title">{{ activity.title }}</text>
-            <text class="activity-desc">{{ activity.description }}</text>
+            <text class="activity-desc">{{ activity.description || activity.location }}</text>
             <view class="activity-footer">
-              <text class="activity-time">{{ activity.time }}</text>
-              <text class="activity-count">{{ activity.participants }}人参加</text>
+              <text class="activity-time">{{ formatActivityTime(activity.startTime) }}</text>
+              <text class="activity-count">{{ activity.participantCount || 0 }}人参加</text>
             </view>
           </view>
         </view>
+      </view>
+      <view v-else-if="!activitiesLoading" class="empty-section">
+        <text class="empty-hint">暂无推荐活动</text>
       </view>
     </view>
 
@@ -62,112 +65,64 @@
         <text class="section-title">👥 好友动态</text>
         <text class="more" @click="goToMoments">更多 ></text>
       </view>
-      <view class="moment-list">
-        <view
-          v-for="moment in moments"
-          :key="moment.id"
-          class="moment-card"
-        >
-          <view class="moment-header">
-            <image
-              class="avatar"
-              :src="moment.avatar"
-              mode="aspectFill"
-            ></image>
-            <view class="user-info">
-              <text class="username">{{ moment.username }}</text>
-              <text class="time">{{ moment.time }}</text>
-            </view>
-          </view>
-          <text class="moment-content">{{ moment.content }}</text>
-          <view v-if="moment.images" class="moment-images">
-            <image
-              v-for="(img, index) in moment.images"
-              :key="index"
-              class="moment-image"
-              :src="img"
-              mode="aspectFill"
-            ></image>
-          </view>
-          <view class="moment-actions">
-            <view class="action-btn">
-              <text class="icon">👍</text>
-              <text class="count">{{ moment.likes }}</text>
-            </view>
-            <view class="action-btn">
-              <text class="icon">💬</text>
-              <text class="count">{{ moment.comments }}</text>
-            </view>
-          </view>
-        </view>
+      <view class="empty-section">
+        <text class="empty-hint">功能开发中，敬请期待...</text>
       </view>
-    </view>
-
-    <!-- 空状态提示 -->
-    <view v-if="activities.length === 0 && moments.length === 0" class="empty-state">
-      <text class="empty-icon">👥</text>
-      <text class="empty-text">暂无社交动态</text>
-      <text class="empty-hint">功能开发中，敬请期待...</text>
     </view>
   </view>
 </template>
 
 <script>
+import api from '@/common/api.js';
+
 export default {
   data() {
     return {
-      activities: [
-        // 示例数据
-        {
-          id: 1,
-          title: '周末太极拳活动',
-          description: '一起来公园练太极，强身健体',
-          time: '本周六 08:00',
-          participants: 12,
-          image: 'https://picsum.photos/400/300?random=1',
-        },
-        {
-          id: 2,
-          title: '书法交流会',
-          description: '书法爱好者聚会，交流心得',
-          time: '本周日 14:00',
-          participants: 8,
-          image: 'https://picsum.photos/400/300?random=2',
-        },
-      ],
-      moments: [
-        {
-          id: 1,
-          username: '张大爷',
-          avatar: 'https://picsum.photos/100/100?random=3',
-          content: '今天天气真好，和老伴一起去公园散步了',
-          time: '2小时前',
-          likes: 15,
-          comments: 3,
-          images: ['https://picsum.photos/300/300?random=4'],
-        },
-        {
-          id: 2,
-          username: '李阿姨',
-          avatar: 'https://picsum.photos/100/100?random=5',
-          content: '刚学会用手机拍照，分享一下我家的花',
-          time: '5小时前',
-          likes: 23,
-          comments: 7,
-          images: [
-            'https://picsum.photos/300/300?random=6',
-            'https://picsum.photos/300/300?random=7',
-          ],
-        },
-      ],
+      activities: [],
+      activitiesLoading: false,
     };
   },
 
+  onLoad() {
+    this.loadActivities();
+  },
+
+  onShow() {
+    this.loadActivities();
+  },
+
   methods: {
+    async loadActivities() {
+      this.activitiesLoading = true;
+      try {
+        const res = await api.social.activities.list({
+          page: 1,
+          pageSize: 5,
+          status: 1,
+        });
+        this.activities = (res.data?.list || []).slice(0, 5);
+      } catch (err) {
+        this.activities = [];
+      } finally {
+        this.activitiesLoading = false;
+      }
+    },
+
+    formatActivityTime(date) {
+      if (!date) return '';
+      const d = new Date(date);
+      const now = new Date();
+      const diff = d - now;
+      const days = Math.floor(diff / (24 * 60 * 60 * 1000));
+      if (days === 0) return `今天 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      if (days === 1) return `明天 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      if (days < 7) return `本周${['日', '一', '二', '三', '四', '五', '六'][d.getDay()]} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      return `${d.getMonth() + 1}月${d.getDate()}日`;
+    },
+
     goToActivities() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: '/pages/social/activities',
       });
     },
 
@@ -179,9 +134,8 @@ export default {
     },
 
     goToGroups() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: '/pages/social/groups',
       });
     },
 
@@ -193,9 +147,8 @@ export default {
     },
 
     goToActivityDetail(id) {
-      uni.showToast({
-        title: '活动详情开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: `/pages/social/activity-detail?id=${id}`,
       });
     },
   },
@@ -411,22 +364,9 @@ export default {
   }
 }
 
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 200rpx 0;
-
-  .empty-icon {
-    font-size: 128rpx;
-    margin-bottom: 32rpx;
-  }
-
-  .empty-text {
-    font-size: 36rpx;
-    color: #666666;
-    margin-bottom: 16rpx;
-  }
+.empty-section {
+  padding: 48rpx 0;
+  text-align: center;
 
   .empty-hint {
     font-size: 28rpx;
