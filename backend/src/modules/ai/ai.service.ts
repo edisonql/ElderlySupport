@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { Conversation, ConversationDocument } from './schemas/conversation.schema';
 import { SparkService } from './services/spark.service';
 import { SpeechRecognitionService } from './services/speech-recognition.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { ChatDto } from './dto/chat.dto';
 import { VoiceToTextDto } from './dto/voice-to-text.dto';
 
@@ -19,12 +20,46 @@ export class AiService {
     @InjectModel(Conversation.name) private conversationModel: Model<ConversationDocument>,
     private sparkService: SparkService,
     private speechRecognitionService: SpeechRecognitionService,
+    private prismaService: PrismaService,
   ) {}
 
   /**
    * 发送聊天消息
    */
   async chat(userId: string, dto: ChatDto) {
+    // 检查 AI 使用额度和权益
+    const user = await this.prismaService.user.findUnique({
+      where: { id: BigInt(userId) },
+    });
+
+    if (!user) {
+      throw new NotFoundException('用户不存在');
+    }
+
+    const now = new Date();
+    const isSubscribed = user.aiSubscriptionExpireAt && user.aiSubscriptionExpireAt > now;
+
+    let needReset = false;
+    let freeCount = user.aiFreeChatCount;
+    const lastReset = user.aiLastResetDate;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // 如果最后一次重置时间不是今天，则重置为3次
+    if (!lastReset || lastReset < today) {
+      freeCount = 3;
+      needReset = true;
+    }
+
+    if (!isSubscribed) {
+      if (freeCount <= 0) {
+        throw new BadRequestException({
+          code: 'ERR_AI_QUOTA_EXCEEDED',
+          message: '爷爷/奶奶，今天我的免费陪伴时间到了，让孩子帮您开通长期陪伴吧~',
+        });
+      }
+    }
+
     let conversation: ConversationDocument | null;
 
     // 如果提供了conversationId，则继续之前的对话
@@ -71,6 +106,17 @@ export class AiService {
 
     // 保存对话
     await conversation.save();
+
+    // 如果未订阅，则扣减免费次数并可能更新重置时间
+    if (!isSubscribed) {
+      await this.prismaService.user.update({
+        where: { id: BigInt(userId) },
+        data: {
+          aiFreeChatCount: freeCount - 1,
+          aiLastResetDate: needReset ? today : undefined,
+        },
+      });
+    }
 
     this.logger.log(`用户 ${userId} 与AI对话: ${conversation._id}`);
 

@@ -37,6 +37,11 @@ model User {
   vipLevel    Int       @default(0) @db.SmallInt
   vipExpireAt DateTime?
 
+  // AI陪伴权益
+  aiFreeChatCount        Int       @default(3) @db.SmallInt
+  aiLastResetDate        DateTime? @db.Date
+  aiSubscriptionExpireAt DateTime?
+
   // 位置
   province         String?   @db.VarChar(50)
   city             String?   @db.VarChar(50)

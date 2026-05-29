@@ -1,8 +1,12 @@
 import { Module } from '@nestjs/common';
+import { PrismaModule } from '../../prisma/prisma.module';
+import { OrderController } from './order.controller';
+import { OrderService } from './order.service';
 
 @Module({
-  // Order模块将在MVP阶段实现
-  // 包含服务预约、订单管理、支付等功能
+  imports: [PrismaModule],
+  controllers: [OrderController],
+  providers: [OrderService],
 })
 export class OrderModule {}
 

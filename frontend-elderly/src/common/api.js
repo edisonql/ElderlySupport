@@ -4,7 +4,7 @@
 
 // API 基础地址
 const BASE_URL = process.env.NODE_ENV === 'development'
-  ? 'http://192.168.10.191:3000/api/v1'
+  ? 'http://192.168.31.106:3001/api/v1'
   : 'https://api.elderlycare.com/api/v1';
 
 /**
@@ -225,6 +225,12 @@ export default {
       detail: (id) => get(`/activities/${id}`),
       join: (id) => post(`/activities/${id}/join`),
     },
+  },
+
+  // 订单与服务
+  order: {
+    services: (params) => get('/order/services', params),
+    buyService: (data) => post('/order/buy-service', data),
   },
 
   // 文件上传

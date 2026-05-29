@@ -103,6 +103,14 @@
         "navigationBarBackgroundColor": "#FFFFFF",
         "navigationBarTextStyle": "black"
       }
+    },
+    {
+      "path": "pages/service/list",
+      "style": {
+        "navigationBarTitleText": "开通陪伴服务",
+        "navigationBarBackgroundColor": "#FBF8F4",
+        "navigationBarTextStyle": "black"
+      }
     }
   ],
   "globalStyle": {

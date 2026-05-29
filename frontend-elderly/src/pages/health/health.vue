@@ -2,35 +2,56 @@
   <view class="health-page">
     <!-- 顶部卡片 -->
     <view class="header-card">
-      <text class="header-title">健康管理</text>
-      <text class="header-subtitle">关注健康，享受生活</text>
+      <view class="header-content">
+        <view class="header-text">
+          <text class="header-title">健康管理</text>
+          <text class="header-subtitle">关注健康，享受生活</text>
+        </view>
+        <view class="header-icon">
+          <text class="icon-heart-pulse">❤️</text>
+        </view>
+      </view>
+      <view class="header-decoration"></view>
     </view>
 
     <!-- 快捷功能 -->
     <view class="quick-actions">
-      <view class="action-item" @click="showRecordModal(1)">
-        <view class="action-icon">🩺</view>
+      <view class="action-item touchable" @click="showRecordModal(1)">
+        <view class="action-icon bp-icon">
+          <text class="icon-emoji">🩺</text>
+        </view>
         <text class="action-text">测血压</text>
       </view>
-      <view class="action-item" @click="showRecordModal(2)">
-        <view class="action-icon">🩸</view>
+      <view class="action-item touchable" @click="showRecordModal(2)">
+        <view class="action-icon sugar-icon">
+          <text class="icon-emoji">🩸</text>
+        </view>
         <text class="action-text">测血糖</text>
       </view>
-      <view class="action-item" @click="showRecordModal(3)">
-        <view class="action-icon">💗</view>
+      <view class="action-item touchable" @click="showRecordModal(3)">
+        <view class="action-icon hr-icon">
+          <text class="icon-emoji">💗</text>
+        </view>
         <text class="action-text">测心率</text>
       </view>
-      <view class="action-item" @click="goToMedicines">
-        <view class="action-icon">💊</view>
+      <view class="action-item touchable" @click="goToMedicines">
+        <view class="action-icon med-icon">
+          <text class="icon-emoji">💊</text>
+        </view>
         <text class="action-text">用药管理</text>
       </view>
     </view>
 
     <!-- 今日用药提醒 -->
-    <view class="medicine-card">
+    <view class="medicine-card card">
       <view class="card-header">
-        <text class="card-title">📋 今日用药</text>
-        <text class="card-count">{{ todayReminders.length }}种</text>
+        <view class="card-title-group">
+          <view class="card-icon medicine-header-icon">
+            <text class="icon-emoji">📋</text>
+          </view>
+          <text class="card-title">今日用药</text>
+        </view>
+        <view class="badge-count">{{ todayReminders.length }}种</view>
       </view>
       <view v-if="todayReminders.length > 0" class="medicine-list">
         <view
@@ -43,24 +64,34 @@
             <text class="medicine-dosage">{{ item.dosage }}</text>
           </view>
           <view
-            class="check-btn"
+            class="check-btn touchable"
             :class="{ checked: item.isTakenToday }"
             @click="toggleMedicine(item)"
           >
-            {{ item.isTakenToday ? '✓' : '服用' }}
+            <text v-if="item.isTakenToday" class="check-icon">✓</text>
+            <text class="check-text">{{ item.isTakenToday ? '已服用' : '服用' }}</text>
           </view>
         </view>
       </view>
       <view v-else class="empty-medicine">
+        <view class="empty-icon">
+          <text class="icon-emoji">✨</text>
+        </view>
         <text class="empty-text">今日无用药提醒</text>
+        <text class="empty-hint">您可以添加用药计划</text>
       </view>
     </view>
 
     <!-- 最近健康记录 -->
-    <view class="records-card">
+    <view class="records-card card">
       <view class="card-header">
-        <text class="card-title">📊 最近记录</text>
-        <text class="more" @click="goToRecords">查看全部 ></text>
+        <view class="card-title-group">
+          <view class="card-icon records-header-icon">
+            <text class="icon-emoji">📊</text>
+          </view>
+          <text class="card-title">最近记录</text>
+        </view>
+        <text class="more-link" @click="goToRecords">查看全部</text>
       </view>
       <view v-if="recentRecords.length > 0" class="record-list">
         <view
@@ -68,7 +99,9 @@
           :key="record.id"
           class="record-item"
         >
-          <view class="record-icon">{{ getRecordIcon(record.type) }}</view>
+          <view class="record-icon" :class="getRecordIconClass(record.type)">
+            <text class="icon-emoji">{{ getRecordIcon(record.type) }}</text>
+          </view>
           <view class="record-info">
             <text class="record-type">{{ getRecordType(record.type) }}</text>
             <text class="record-value">{{ formatRecordValue(record) }}</text>
@@ -77,83 +110,104 @@
         </view>
       </view>
       <view v-else class="empty-records">
+        <view class="empty-icon">
+          <text class="icon-emoji">📝</text>
+        </view>
         <text class="empty-text">暂无健康记录</text>
-        <button class="add-btn" @click="showRecordModal(1)">添加记录</button>
+        <button class="add-btn touchable" @click="showRecordModal(1)">
+          <text class="btn-icon">+</text>
+          <text class="btn-text">添加记录</text>
+        </button>
       </view>
     </view>
 
     <!-- 添加记录弹窗 -->
     <view v-if="showModal" class="modal-overlay" @click="closeRecordModal">
       <view class="record-modal" @click.stop>
-        <text class="modal-title">添加{{ getRecordType(currentType) }}记录</text>
+        <view class="modal-header">
+          <text class="modal-title">添加{{ getRecordType(currentType) }}记录</text>
+          <view class="modal-close touchable" @click="closeRecordModal">
+            <text class="close-icon">×</text>
+          </view>
+        </view>
         
-        <view class="input-group">
+        <view class="modal-body">
           <template v-if="currentType === 1">
             <view class="input-row">
               <text class="input-label">收缩压</text>
-              <input
-                class="input"
-                type="number"
-                v-model="recordForm.systolic"
-                placeholder="请输入"
-              />
-              <text class="input-unit">mmHg</text>
+              <view class="input-field-group">
+                <input
+                  class="modal-input"
+                  type="number"
+                  v-model="recordForm.systolic"
+                  placeholder="请输入"
+                />
+                <text class="input-unit">mmHg</text>
+              </view>
             </view>
             <view class="input-row">
               <text class="input-label">舒张压</text>
-              <input
-                class="input"
-                type="number"
-                v-model="recordForm.diastolic"
-                placeholder="请输入"
-              />
-              <text class="input-unit">mmHg</text>
+              <view class="input-field-group">
+                <input
+                  class="modal-input"
+                  type="number"
+                  v-model="recordForm.diastolic"
+                  placeholder="请输入"
+                />
+                <text class="input-unit">mmHg</text>
+              </view>
             </view>
           </template>
 
           <template v-else-if="currentType === 2">
             <view class="input-row">
               <text class="input-label">血糖值</text>
-              <input
-                class="input"
-                type="digit"
-                v-model="recordForm.bloodSugar"
-                placeholder="请输入"
-              />
-              <text class="input-unit">mmol/L</text>
+              <view class="input-field-group">
+                <input
+                  class="modal-input"
+                  type="digit"
+                  v-model="recordForm.bloodSugar"
+                  placeholder="请输入"
+                />
+                <text class="input-unit">mmol/L</text>
+              </view>
             </view>
           </template>
 
           <template v-else-if="currentType === 3">
             <view class="input-row">
               <text class="input-label">心率</text>
-              <input
-                class="input"
-                type="number"
-                v-model="recordForm.heartRate"
-                placeholder="请输入"
-              />
-              <text class="input-unit">次/分</text>
+              <view class="input-field-group">
+                <input
+                  class="modal-input"
+                  type="number"
+                  v-model="recordForm.heartRate"
+                  placeholder="请输入"
+                />
+                <text class="input-unit">次/分</text>
+              </view>
             </view>
           </template>
 
           <template v-else-if="currentType === 5">
             <view class="input-row">
               <text class="input-label">体重</text>
-              <input
-                class="input"
-                type="digit"
-                v-model="recordForm.weight"
-                placeholder="请输入"
-              />
-              <text class="input-unit">kg</text>
+              <view class="input-field-group">
+                <input
+                  class="modal-input"
+                  type="digit"
+                  v-model="recordForm.weight"
+                  placeholder="请输入"
+                />
+                <text class="input-unit">kg</text>
+              </view>
             </view>
           </template>
         </view>
 
-        <view class="modal-actions">
-          <button class="modal-btn cancel" @click="closeRecordModal">取消</button>
-          <button class="modal-btn confirm" @click="submitRecord">确定</button>
+        <view class="modal-footer">
+          <button class="modal-btn cancel touchable" @click="closeRecordModal">取消</button>
+          <button class="modal-btn confirm touchable" @click="submitRecord">确定</button>
         </view>
       </view>
     </view>
@@ -203,7 +257,6 @@ export default {
   },
 
   methods: {
-    // 加载用药提醒
     async loadReminders() {
       try {
         const result = await api.health.reminders();
@@ -213,7 +266,6 @@ export default {
       }
     },
 
-    // 加载最近记录
     async loadRecentRecords() {
       try {
         const result = await api.health.records.list({ page: 1, limit: 5 });
@@ -223,7 +275,6 @@ export default {
       }
     },
 
-    // 切换用药状态（乐观更新）
     async toggleMedicine(item) {
       if (item._toggling) return;
       
@@ -242,7 +293,6 @@ export default {
               item._toggling = true;
               item.isTakenToday = newStatus;
               
-              // 发送事件
               eventBus.emit(EVENTS.MEDICINE_TAKEN, {
                 medicineId: item.id,
                 isTaken: newStatus,
@@ -252,7 +302,6 @@ export default {
               item._toggling = false;
             },
             onError: (error) => {
-              // 回滚状态
               item.isTakenToday = originalStatus;
               item._toggling = false;
             },
@@ -265,7 +314,6 @@ export default {
       }
     },
 
-    // 显示添加记录弹窗
     showRecordModal(type) {
       this.currentType = type;
       this.recordForm = {
@@ -278,12 +326,10 @@ export default {
       this.showModal = true;
     },
 
-    // 关闭弹窗
     closeRecordModal() {
       this.showModal = false;
     },
 
-    // 提交记录（乐观更新）
     async submitRecord() {
       try {
         const data = {
@@ -291,7 +337,6 @@ export default {
           measuredAt: new Date().toISOString(),
         };
 
-        // 验证并准备数据
         if (this.currentType === 1) {
           if (!this.recordForm.systolic || !this.recordForm.diastolic) {
             showError('请填写完整的血压数据');
@@ -319,7 +364,6 @@ export default {
           data.weight = Number(this.recordForm.weight);
         }
 
-        // 创建临时记录用于乐观更新
         const tempRecord = {
           id: `temp_${Date.now()}`,
           ...data,
@@ -331,30 +375,23 @@ export default {
           () => api.health.records.create(data),
           {
             onOptimistic: () => {
-              // 立即添加到列表顶部
               this.recentRecords = listOptimistic.add(this.recentRecords, tempRecord);
-              
-              // 关闭弹窗
               this.closeRecordModal();
               
-              // 发送事件
               eventBus.emit(EVENTS.HEALTH_RECORD_CREATED, {
                 record: tempRecord,
               });
             },
             onSuccess: (result) => {
-              // 用真实数据替换临时数据
               this.recentRecords = listOptimistic.confirm(
                 this.recentRecords,
                 tempRecord.id,
                 result.data
               );
               
-              // 重新加载统计数据
               eventBus.emit(EVENTS.HEALTH_STATS_UPDATED);
             },
             onError: (error) => {
-              // 移除临时记录
               this.recentRecords = listOptimistic.rollback(
                 this.recentRecords,
                 tempRecord.id
@@ -369,34 +406,33 @@ export default {
       }
     },
     
-    // 设置事件监听
     setupEventListeners() {
       eventBus.on(EVENTS.HEALTH_RECORD_DELETED, this.handleRecordDeleted);
     },
     
-    // 清理事件监听
     cleanupEventListeners() {
       eventBus.off(EVENTS.HEALTH_RECORD_DELETED, this.handleRecordDeleted);
     },
     
-    // 处理记录删除事件
     handleRecordDeleted(data) {
       this.recentRecords = listOptimistic.remove(this.recentRecords, data.recordId);
     },
 
-    // 获取记录图标
     getRecordIcon(type) {
       const icons = { 1: '🩺', 2: '🩸', 3: '💗', 4: '🌡️', 5: '⚖️' };
       return icons[type] || '📝';
     },
 
-    // 获取记录类型名称
+    getRecordIconClass(type) {
+      const classes = { 1: 'bp-record', 2: 'sugar-record', 3: 'hr-record', 4: 'temp-record', 5: 'weight-record' };
+      return classes[type] || '';
+    },
+
     getRecordType(type) {
       const types = { 1: '血压', 2: '血糖', 3: '心率', 4: '体温', 5: '体重' };
       return types[type] || '其他';
     },
 
-    // 格式化记录值
     formatRecordValue(record) {
       if (record.type === 1) {
         return `${record.systolic}/${record.diastolic} mmHg`;
@@ -412,12 +448,10 @@ export default {
       return '--';
     },
 
-    // 格式化时间
     formatTime(time) {
       return formatRelativeTime(time);
     },
 
-    // 导航
     goToMedicines() {
       uni.navigateTo({
         url: '/pages/health/medicines',
@@ -434,36 +468,84 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+// 主题变量
+$primary: #2D5A4A;
+$primary-light: #3D7A64;
+$accent: #E07B39;
+$success: #52B788;
+
+$text-primary: #1A1A1A;
+$text-secondary: #4A4A4A;
+$text-muted: #6B6B6B;
+
+$bg-page: #FBF8F4;
+$bg-card: #FFFFFF;
+$bg-warm: #F5EDE4;
+$bg-soft: #F0E8DE;
+
 .health-page {
   min-height: 100vh;
-  background: #F7F8FA;
-  padding-bottom: 120rpx;
+  background: $bg-page;
+  padding-bottom: 140rpx;
 }
 
+// 头部卡片
 .header-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: 60rpx 40rpx;
-  color: #FFFFFF;
+  background: linear-gradient(145deg, $primary 0%, $primary-light 100%);
+  padding: 60rpx 40rpx 52rpx;
+  position: relative;
+  overflow: hidden;
 
-  .header-title {
-    display: block;
-    font-size: 48rpx;
-    font-weight: 600;
-    margin-bottom: 16rpx;
+  .header-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+    z-index: 2;
+
+    .header-text {
+      .header-title {
+        display: block;
+        font-size: 52rpx;
+        font-weight: 700;
+        color: #FFFFFF;
+        margin-bottom: 12rpx;
+        letter-spacing: 2rpx;
+      }
+
+      .header-subtitle {
+        display: block;
+        font-size: 30rpx;
+        color: rgba(255, 255, 255, 0.85);
+      }
+    }
+
+    .header-icon {
+      .icon-heart-pulse {
+        font-size: 64rpx;
+      }
+    }
   }
 
-  .header-subtitle {
-    display: block;
-    font-size: 32rpx;
-    opacity: 0.9;
+  .header-decoration {
+    position: absolute;
+    top: -60rpx;
+    right: -60rpx;
+    width: 240rpx;
+    height: 240rpx;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 50%;
+    z-index: 1;
   }
 }
 
+// 快捷功能
 .quick-actions {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 24rpx;
+  gap: 20rpx;
   padding: 32rpx;
+  margin: 0 16rpx;
 
   .action-item {
     display: flex;
@@ -471,115 +553,184 @@ export default {
     align-items: center;
 
     .action-icon {
-      width: 96rpx;
-      height: 96rpx;
-      background: #FFFFFF;
-      border-radius: 24rpx;
+      width: 100rpx;
+      height: 100rpx;
+      background: $bg-card;
+      border-radius: 28rpx;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 48rpx;
-      margin-bottom: 16rpx;
-      box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+      margin-bottom: 14rpx;
+      box-shadow: 0 6rpx 20rpx rgba(45, 90, 74, 0.08);
+
+      .icon-emoji {
+        font-size: 44rpx;
+      }
+
+      &.bp-icon { background: linear-gradient(135deg, #E3F2FD 0%, #BBDEFB 100%); }
+      &.sugar-icon { background: linear-gradient(135deg, #FFF3E0 0%, #FFE0B2 100%); }
+      &.hr-icon { background: linear-gradient(135deg, #FCE4EC 0%, #F8BBD9 100%); }
+      &.med-icon { background: linear-gradient(135deg, #E8F5E9 0%, #C8E6C9 100%); }
     }
 
     .action-text {
       font-size: 28rpx;
-      color: #666666;
+      font-weight: 500;
+      color: $text-secondary;
     }
   }
 }
 
-.medicine-card,
-.records-card {
-  background: #FFFFFF;
+// 通用卡片
+.card {
+  background: $bg-card;
   margin: 0 32rpx 24rpx;
   padding: 32rpx;
-  border-radius: 16rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+  border-radius: 24rpx;
+  box-shadow: 0 6rpx 24rpx rgba(45, 90, 74, 0.05);
 }
 
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24rpx;
+  margin-bottom: 28rpx;
 
-  .card-title {
-    font-size: 40rpx;
-    font-weight: 600;
-    color: #333333;
-  }
-
-  .card-count {
-    font-size: 32rpx;
-    color: #FF6B6B;
-    font-weight: 500;
-  }
-
-  .more {
-    font-size: 28rpx;
-    color: #999999;
-  }
-}
-
-.medicine-list,
-.record-list {
-  .medicine-item,
-  .record-item {
+  .card-title-group {
     display: flex;
     align-items: center;
-    padding: 24rpx 0;
-    border-bottom: 1rpx solid #F2F3F5;
 
-    &:last-child {
-      border-bottom: none;
+    .card-icon {
+      width: 52rpx;
+      height: 52rpx;
+      border-radius: 14rpx;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-right: 16rpx;
+
+      .icon-emoji {
+        font-size: 28rpx;
+      }
+
+      &.medicine-header-icon {
+        background: rgba(224, 123, 57, 0.12);
+      }
+
+      &.records-header-icon {
+        background: rgba(82, 183, 136, 0.12);
+      }
+    }
+
+    .card-title {
+      font-size: 40rpx;
+      font-weight: 700;
+      color: $text-primary;
     }
   }
 
+  .badge-count {
+    font-size: 30rpx;
+    color: $accent;
+    font-weight: 600;
+    background: rgba(224, 123, 57, 0.1);
+    padding: 8rpx 20rpx;
+    border-radius: 20rpx;
+  }
+
+  .more-link {
+    font-size: 30rpx;
+    color: $primary;
+    font-weight: 500;
+    
+    &::after {
+      content: " →";
+    }
+  }
+}
+
+// 用药列表
+.medicine-list {
   .medicine-item {
+    display: flex;
+    align-items: center;
+    padding: 24rpx 0;
+    border-bottom: 2rpx solid $bg-soft;
+
+    &:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
     .medicine-info {
       flex: 1;
 
       .medicine-name {
         display: block;
         font-size: 36rpx;
-        color: #333333;
+        font-weight: 600;
+        color: $text-primary;
         margin-bottom: 8rpx;
       }
 
       .medicine-dosage {
         display: block;
         font-size: 28rpx;
-        color: #999999;
+        color: $text-muted;
       }
     }
 
     .check-btn {
-      padding: 12rpx 32rpx;
-      font-size: 32rpx;
-      color: #1989FA;
-      background: #E6F2FF;
+      display: flex;
+      align-items: center;
+      padding: 14rpx 32rpx;
+      font-size: 30rpx;
+      font-weight: 500;
+      color: $primary;
+      background: $bg-warm;
       border-radius: 40rpx;
 
+      .check-icon {
+        margin-right: 8rpx;
+      }
+
       &.checked {
-        color: #07C160;
-        background: #E8F7ED;
+        color: #FFFFFF;
+        background: $success;
       }
     }
   }
+}
 
+// 记录列表
+.record-list {
   .record-item {
+    display: flex;
+    align-items: center;
+    padding: 24rpx 0;
+    border-bottom: 2rpx solid $bg-soft;
+
+    &:last-child {
+      border-bottom: none;
+    }
+
     .record-icon {
       width: 64rpx;
       height: 64rpx;
-      font-size: 40rpx;
+      border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #F7F8FA;
-      border-radius: 50%;
-      margin-right: 24rpx;
+      margin-right: 20rpx;
+
+      .icon-emoji {
+        font-size: 32rpx;
+      }
+
+      &.bp-record { background: rgba(91, 143, 185, 0.12); }
+      &.sugar-record { background: rgba(224, 123, 57, 0.12); }
+      &.hr-record { background: rgba(214, 69, 69, 0.1); }
+      &.weight-record { background: rgba(82, 183, 136, 0.12); }
     }
 
     .record-info {
@@ -588,46 +739,74 @@ export default {
       .record-type {
         display: block;
         font-size: 32rpx;
-        color: #333333;
-        margin-bottom: 8rpx;
+        font-weight: 600;
+        color: $text-primary;
+        margin-bottom: 6rpx;
       }
 
       .record-value {
         display: block;
         font-size: 28rpx;
-        color: #999999;
+        color: $text-muted;
       }
     }
 
     .record-time {
-      font-size: 24rpx;
-      color: #CCCCCC;
+      font-size: 26rpx;
+      color: #AAAAAA;
     }
   }
 }
 
+// 空状态
 .empty-medicine,
 .empty-records {
   text-align: center;
-  padding: 60rpx 0;
+  padding: 56rpx 20rpx;
+
+  .empty-icon {
+    margin-bottom: 20rpx;
+
+    .icon-emoji {
+      font-size: 56rpx;
+    }
+  }
 
   .empty-text {
     display: block;
-    font-size: 32rpx;
-    color: #999999;
-    margin-bottom: 32rpx;
+    font-size: 34rpx;
+    font-weight: 600;
+    color: $text-primary;
+    margin-bottom: 8rpx;
+  }
+
+  .empty-hint {
+    display: block;
+    font-size: 28rpx;
+    color: $text-muted;
   }
 
   .add-btn {
-    padding: 16rpx 48rpx;
+    display: inline-flex;
+    align-items: center;
+    margin-top: 28rpx;
+    padding: 18rpx 40rpx;
     font-size: 32rpx;
-    color: #1989FA;
-    background: #E6F2FF;
+    font-weight: 600;
+    color: #FFFFFF;
+    background: linear-gradient(135deg, $primary 0%, $primary-light 100%);
     border-radius: 40rpx;
     border: none;
+    box-shadow: 0 8rpx 24rpx rgba(45, 90, 74, 0.2);
+
+    .btn-icon {
+      margin-right: 8rpx;
+      font-size: 36rpx;
+    }
   }
 }
 
+// 弹窗
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -642,26 +821,45 @@ export default {
 }
 
 .record-modal {
-  width: 600rpx;
-  background: #FFFFFF;
-  border-radius: 24rpx;
-  padding: 48rpx 40rpx;
+  width: 620rpx;
+  background: $bg-card;
+  border-radius: 32rpx;
+  overflow: hidden;
 
-  .modal-title {
-    display: block;
-    font-size: 40rpx;
-    font-weight: 600;
-    color: #333333;
-    text-align: center;
-    margin-bottom: 48rpx;
-  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 36rpx 32rpx;
+    background: linear-gradient(135deg, $primary 0%, $primary-light 100%);
 
-  .input-group {
-    margin-bottom: 48rpx;
+    .modal-title {
+      font-size: 40rpx;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
 
-    .input-row {
+    .modal-close {
+      width: 56rpx;
+      height: 56rpx;
       display: flex;
       align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 50%;
+
+      .close-icon {
+        font-size: 40rpx;
+        color: #FFFFFF;
+        line-height: 1;
+      }
+    }
+  }
+
+  .modal-body {
+    padding: 40rpx 32rpx;
+
+    .input-row {
       margin-bottom: 32rpx;
 
       &:last-child {
@@ -669,53 +867,77 @@ export default {
       }
 
       .input-label {
-        width: 140rpx;
+        display: block;
         font-size: 32rpx;
-        color: #666666;
+        font-weight: 600;
+        color: $text-primary;
+        margin-bottom: 16rpx;
       }
 
-      .input {
-        flex: 1;
-        height: 72rpx;
+      .input-field-group {
+        display: flex;
+        align-items: center;
+        background: $bg-warm;
+        border-radius: 16rpx;
         padding: 0 24rpx;
-        font-size: 36rpx;
-        background: #F7F8FA;
-        border-radius: 12rpx;
-      }
+        border: 2rpx solid transparent;
 
-      .input-unit {
-        width: 120rpx;
-        text-align: right;
-        font-size: 28rpx;
-        color: #999999;
+        &:focus-within {
+          border-color: $primary;
+          background: #FFFFFF;
+        }
+
+        .modal-input {
+          flex: 1;
+          height: 88rpx;
+          font-size: 36rpx;
+          color: $text-primary;
+        }
+
+        .input-unit {
+          font-size: 28rpx;
+          color: $text-muted;
+          margin-left: 16rpx;
+        }
       }
     }
   }
 
-  .modal-actions {
+  .modal-footer {
     display: flex;
     gap: 24rpx;
+    padding: 24rpx 32rpx 40rpx;
 
     .modal-btn {
       flex: 1;
-      height: 80rpx;
-      line-height: 80rpx;
+      height: 92rpx;
+      line-height: 92rpx;
       font-size: 36rpx;
-      border-radius: 40rpx;
+      font-weight: 600;
+      border-radius: 24rpx;
       border: none;
 
       &.cancel {
-        color: #666666;
-        background: #F7F8FA;
+        color: $text-secondary;
+        background: $bg-warm;
       }
 
       &.confirm {
         color: #FFFFFF;
-        background: #1989FA;
+        background: linear-gradient(135deg, $primary 0%, $primary-light 100%);
+        box-shadow: 0 8rpx 24rpx rgba(45, 90, 74, 0.2);
       }
     }
   }
 }
+
+// 触控反馈
+.touchable {
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
+}
 </style>
-
-

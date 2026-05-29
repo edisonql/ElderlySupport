@@ -2,66 +2,123 @@
   <view class="profile-page">
     <!-- 用户信息卡片 -->
     <view class="user-card">
-      <view class="user-header" @click="goToEdit">
-        <image
-          class="avatar"
-          :src="userInfo.avatar || '/static/avatar-default.png'"
-          mode="aspectFill"
-        ></image>
+      <view class="card-bg-decoration"></view>
+      <view class="user-header touchable" @click="goToEdit">
+        <view class="avatar-container">
+          <image
+            class="avatar"
+            :src="userInfo.avatar || '/static/avatar-default.png'"
+            mode="aspectFill"
+          ></image>
+          <view class="avatar-badge">
+            <text class="badge-icon">✏️</text>
+          </view>
+        </view>
         <view class="user-info">
           <text class="user-name">{{ userInfo.nickname || '未设置昵称' }}</text>
-          <text class="user-phone">{{ formatPhone(userInfo.phone) }}</text>
+          <view class="user-phone-row">
+            <text class="phone-icon">📱</text>
+            <text class="user-phone">{{ formatPhone(userInfo.phone) }}</text>
+          </view>
         </view>
-        <text class="edit-icon">></text>
       </view>
 
       <!-- 数据统计 -->
       <view class="stats-row">
-        <view class="stat-item">
+        <view class="stat-item touchable">
+          <view class="stat-icon story-stat">📖</view>
           <text class="stat-value">{{ stats.storyCount }}</text>
           <text class="stat-label">故事</text>
         </view>
-        <view class="stat-item">
+        <view class="stat-divider"></view>
+        <view class="stat-item touchable">
+          <view class="stat-icon health-stat">❤️</view>
           <text class="stat-value">{{ stats.healthRecordCount }}</text>
           <text class="stat-label">健康记录</text>
         </view>
-        <view class="stat-item">
+        <view class="stat-divider"></view>
+        <view class="stat-item touchable">
+          <view class="stat-icon ai-stat">🤖</view>
           <text class="stat-value">{{ stats.conversationCount }}</text>
           <text class="stat-label">AI对话</text>
         </view>
       </view>
     </view>
 
-    <!-- 功能列表 -->
+    <!-- 功能菜单 -->
     <view class="menu-section">
-      <view class="menu-item" @click="goToFamily">
-        <view class="menu-icon">👨‍👩‍👧‍👦</view>
-        <text class="menu-text">家人关联</text>
-        <text class="menu-arrow">></text>
-      </view>
-      <view class="menu-item" @click="goToSettings">
-        <view class="menu-icon">⚙️</view>
-        <text class="menu-text">设置</text>
-        <text class="menu-arrow">></text>
+      <view class="section-title">常用功能</view>
+      <view class="menu-card">
+        <view class="menu-item touchable" @click="goToFamily">
+          <view class="menu-icon family-icon">
+            <text class="icon-text">👨‍👩‍👧</text>
+          </view>
+          <view class="menu-content">
+            <text class="menu-text">家人关联</text>
+            <text class="menu-desc">邀请家人一起关注健康</text>
+          </view>
+          <view class="menu-arrow">
+            <text class="arrow-icon">›</text>
+          </view>
+        </view>
+        
+        <view class="menu-item touchable" @click="goToSettings">
+          <view class="menu-icon settings-icon">
+            <text class="icon-text">⚙️</text>
+          </view>
+          <view class="menu-content">
+            <text class="menu-text">设置</text>
+            <text class="menu-desc">字体大小、通知提醒等</text>
+          </view>
+          <view class="menu-arrow">
+            <text class="arrow-icon">›</text>
+          </view>
+        </view>
       </view>
     </view>
 
     <view class="menu-section">
-      <view class="menu-item" @click="goToHelp">
-        <view class="menu-icon">❓</view>
-        <text class="menu-text">帮助与反馈</text>
-        <text class="menu-arrow">></text>
-      </view>
-      <view class="menu-item" @click="goToAbout">
-        <view class="menu-icon">ℹ️</view>
-        <text class="menu-text">关于长者伴</text>
-        <text class="menu-arrow">></text>
+      <view class="section-title">帮助与支持</view>
+      <view class="menu-card">
+        <view class="menu-item touchable" @click="goToHelp">
+          <view class="menu-icon help-icon">
+            <text class="icon-text">❓</text>
+          </view>
+          <view class="menu-content">
+            <text class="menu-text">帮助与反馈</text>
+            <text class="menu-desc">使用问题、意见反馈</text>
+          </view>
+          <view class="menu-arrow">
+            <text class="arrow-icon">›</text>
+          </view>
+        </view>
+        
+        <view class="menu-item touchable" @click="goToAbout">
+          <view class="menu-icon about-icon">
+            <text class="icon-text">ℹ️</text>
+          </view>
+          <view class="menu-content">
+            <text class="menu-text">关于长者伴</text>
+            <text class="menu-desc">版本信息、法律声明</text>
+          </view>
+          <view class="menu-arrow">
+            <text class="arrow-icon">›</text>
+          </view>
+        </view>
       </view>
     </view>
 
     <!-- 退出登录 -->
     <view class="logout-section">
-      <button class="logout-btn" @click="logout">退出登录</button>
+      <button class="logout-btn touchable" @click="logout">
+        <text class="logout-icon">🚪</text>
+        <text class="logout-text">退出登录</text>
+      </button>
+    </view>
+
+    <!-- 版本号 -->
+    <view class="version-info">
+      <text class="version-text">长者伴 v1.0.0</text>
     </view>
   </view>
 </template>
@@ -87,7 +144,6 @@ export default {
   },
 
   methods: {
-    // 加载用户信息
     loadUserInfo() {
       const info = getUserInfo();
       if (info) {
@@ -95,10 +151,8 @@ export default {
       }
     },
 
-    // 加载统计数据
     async loadStats() {
       try {
-        // TODO: 调用API获取统计数据
         this.stats = {
           storyCount: 5,
           healthRecordCount: 23,
@@ -109,17 +163,17 @@ export default {
       }
     },
 
-    // 格式化手机号
     formatPhone(phone) {
       if (!phone) return '';
       return phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2');
     },
 
-    // 退出登录
     logout() {
       uni.showModal({
         title: '提示',
         content: '确定要退出登录吗？',
+        confirmText: '退出',
+        confirmColor: '#D64545',
         success: (res) => {
           if (res.confirm) {
             clearUserData();
@@ -135,7 +189,6 @@ export default {
       });
     },
 
-    // 导航方法
     goToEdit() {
       uni.showToast({
         title: '功能开发中',
@@ -169,6 +222,8 @@ export default {
         title: '关于长者伴',
         content: '长者伴 v1.0.0\n\n专为老年人打造的智能生活服务平台\n\n让生活更美好！',
         showCancel: false,
+        confirmText: '知道了',
+        confirmColor: '#2D5A4A',
       });
     },
   },
@@ -176,28 +231,80 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+// 主题变量
+$primary: #2D5A4A;
+$primary-light: #3D7A64;
+$accent: #E07B39;
+
+$text-primary: #1A1A1A;
+$text-secondary: #4A4A4A;
+$text-muted: #6B6B6B;
+
+$bg-page: #FBF8F4;
+$bg-card: #FFFFFF;
+$bg-warm: #F5EDE4;
+$bg-soft: #F0E8DE;
+
 .profile-page {
   min-height: 100vh;
-  background: #F7F8FA;
-  padding-bottom: 120rpx;
+  background: $bg-page;
+  padding-bottom: 140rpx;
 }
 
+// 用户卡片
 .user-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: 60rpx 40rpx 40rpx;
+  background: linear-gradient(145deg, $primary 0%, $primary-light 100%);
+  padding: 72rpx 40rpx 48rpx;
   margin-bottom: 32rpx;
+  position: relative;
+  overflow: hidden;
+
+  .card-bg-decoration {
+    position: absolute;
+    top: -80rpx;
+    right: -80rpx;
+    width: 280rpx;
+    height: 280rpx;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 50%;
+  }
 
   .user-header {
     display: flex;
     align-items: center;
     margin-bottom: 48rpx;
+    position: relative;
+    z-index: 2;
 
-    .avatar {
-      width: 120rpx;
-      height: 120rpx;
-      border-radius: 50%;
-      border: 4rpx solid rgba(255, 255, 255, 0.3);
-      margin-right: 24rpx;
+    .avatar-container {
+      position: relative;
+      margin-right: 28rpx;
+
+      .avatar {
+        width: 140rpx;
+        height: 140rpx;
+        border-radius: 50%;
+        border: 6rpx solid rgba(255, 255, 255, 0.3);
+        box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.15);
+      }
+
+      .avatar-badge {
+        position: absolute;
+        bottom: 0;
+        right: 0;
+        width: 44rpx;
+        height: 44rpx;
+        background: $bg-card;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
+
+        .badge-icon {
+          font-size: 24rpx;
+        }
+      }
     }
 
     .user-info {
@@ -205,113 +312,208 @@ export default {
 
       .user-name {
         display: block;
-        font-size: 40rpx;
-        font-weight: 600;
+        font-size: 44rpx;
+        font-weight: 700;
         color: #FFFFFF;
         margin-bottom: 12rpx;
+        letter-spacing: 2rpx;
       }
 
-      .user-phone {
-        display: block;
-        font-size: 28rpx;
-        color: rgba(255, 255, 255, 0.8);
-      }
-    }
+      .user-phone-row {
+        display: flex;
+        align-items: center;
 
-    .edit-icon {
-      font-size: 36rpx;
-      color: #FFFFFF;
+        .phone-icon {
+          font-size: 24rpx;
+          margin-right: 8rpx;
+        }
+
+        .user-phone {
+          font-size: 30rpx;
+          color: rgba(255, 255, 255, 0.85);
+        }
+      }
     }
   }
 
   .stats-row {
     display: flex;
+    align-items: center;
     background: rgba(255, 255, 255, 0.15);
-    border-radius: 16rpx;
-    padding: 32rpx 0;
+    backdrop-filter: blur(10px);
+    border-radius: 24rpx;
+    padding: 32rpx 20rpx;
+    position: relative;
+    z-index: 2;
 
     .stat-item {
       flex: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
-      border-right: 1rpx solid rgba(255, 255, 255, 0.2);
 
-      &:last-child {
-        border-right: none;
-      }
-
-      .stat-value {
-        font-size: 48rpx;
-        font-weight: 600;
-        color: #FFFFFF;
+      .stat-icon {
+        font-size: 36rpx;
         margin-bottom: 12rpx;
       }
 
+      .stat-value {
+        font-size: 44rpx;
+        font-weight: 700;
+        color: #FFFFFF;
+        margin-bottom: 8rpx;
+      }
+
       .stat-label {
-        font-size: 28rpx;
+        font-size: 26rpx;
         color: rgba(255, 255, 255, 0.8);
       }
+    }
+
+    .stat-divider {
+      width: 2rpx;
+      height: 60rpx;
+      background: rgba(255, 255, 255, 0.2);
     }
   }
 }
 
+// 菜单区域
 .menu-section {
-  background: #FFFFFF;
-  margin: 0 32rpx 24rpx;
-  border-radius: 16rpx;
-  overflow: hidden;
+  padding: 0 32rpx;
+  margin-bottom: 28rpx;
+
+  .section-title {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: $text-muted;
+    margin-bottom: 16rpx;
+    padding-left: 8rpx;
+  }
+
+  .menu-card {
+    background: $bg-card;
+    border-radius: 24rpx;
+    overflow: hidden;
+    box-shadow: 0 6rpx 20rpx rgba(45, 90, 74, 0.05);
+  }
 
   .menu-item {
     display: flex;
     align-items: center;
-    padding: 32rpx 24rpx;
-    border-bottom: 1rpx solid #F2F3F5;
+    padding: 32rpx 28rpx;
+    border-bottom: 2rpx solid $bg-soft;
 
     &:last-child {
       border-bottom: none;
     }
 
     .menu-icon {
-      width: 64rpx;
-      height: 64rpx;
-      font-size: 40rpx;
+      width: 72rpx;
+      height: 72rpx;
+      border-radius: 18rpx;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #F7F8FA;
-      border-radius: 12rpx;
       margin-right: 24rpx;
+
+      .icon-text {
+        font-size: 36rpx;
+      }
+
+      &.family-icon {
+        background: rgba(82, 183, 136, 0.12);
+      }
+
+      &.settings-icon {
+        background: rgba(91, 143, 185, 0.12);
+      }
+
+      &.help-icon {
+        background: rgba(224, 123, 57, 0.12);
+      }
+
+      &.about-icon {
+        background: rgba(45, 90, 74, 0.12);
+      }
     }
 
-    .menu-text {
+    .menu-content {
       flex: 1;
-      font-size: 36rpx;
-      color: #333333;
+
+      .menu-text {
+        display: block;
+        font-size: 36rpx;
+        font-weight: 600;
+        color: $text-primary;
+        margin-bottom: 8rpx;
+      }
+
+      .menu-desc {
+        display: block;
+        font-size: 26rpx;
+        color: $text-muted;
+      }
     }
 
     .menu-arrow {
-      font-size: 32rpx;
-      color: #999999;
+      .arrow-icon {
+        font-size: 44rpx;
+        color: $text-muted;
+        font-weight: 300;
+      }
     }
   }
 }
 
+// 退出登录
 .logout-section {
   padding: 0 32rpx;
+  margin-top: 48rpx;
 
   .logout-btn {
     width: 100%;
-    height: 88rpx;
-    line-height: 88rpx;
-    font-size: 36rpx;
-    font-weight: 500;
-    color: #FF6B6B;
-    background: #FFFFFF;
-    border-radius: 16rpx;
-    border: none;
+    height: 100rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: $bg-card;
+    border-radius: 24rpx;
+    border: 2rpx solid #F5D5D5;
+    box-shadow: 0 6rpx 20rpx rgba(214, 69, 69, 0.06);
+
+    .logout-icon {
+      font-size: 32rpx;
+      margin-right: 12rpx;
+    }
+
+    .logout-text {
+      font-size: 36rpx;
+      font-weight: 600;
+      color: #D64545;
+    }
+  }
+}
+
+// 版本信息
+.version-info {
+  text-align: center;
+  margin-top: 48rpx;
+  padding-bottom: 32rpx;
+
+  .version-text {
+    font-size: 26rpx;
+    color: $text-muted;
+  }
+}
+
+// 触控反馈
+.touchable {
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  
+  &:active {
+    transform: scale(0.98);
+    opacity: 0.9;
   }
 }
 </style>
-
-

@@ -1,27 +1,39 @@
 <template>
   <view class="home-page">
-    <!-- 顶部问候 -->
+    <!-- 顶部问候区域 -->
     <view class="header">
-      <view class="greeting">
-        <text class="time">{{ greeting }}</text>
-        <text class="name">{{ userName }}，祝您健康快乐！</text>
+      <view class="header-content">
+        <view class="greeting-section">
+          <text class="greeting-time">{{ greeting }}</text>
+          <text class="greeting-name">{{ userName }}</text>
+          <text class="greeting-wish">祝您健康快乐</text>
+        </view>
+        <view class="weather-badge">
+          <view class="weather-icon">
+            <text class="icon-sun"></text>
+          </view>
+          <text class="weather-text">{{ weather }}</text>
+        </view>
       </view>
-      <view class="weather">
-        <text class="weather-text">☀️ {{ weather }}</text>
-      </view>
+      <view class="header-decoration"></view>
     </view>
 
     <!-- 用药提醒卡片 -->
-    <view v-if="todayReminders.length > 0" class="reminder-card">
+    <view v-if="todayReminders.length > 0" class="reminder-card card">
       <view class="card-header">
-        <text class="card-title">📋 今日用药提醒</text>
-        <text class="remind-count">{{ todayReminders.length }}种</text>
+        <view class="card-title-group">
+          <view class="card-icon reminder-icon">
+            <text class="icon-pill"></text>
+          </view>
+          <text class="card-title">今日用药提醒</text>
+        </view>
+        <view class="badge-count">{{ todayReminders.length }}种</view>
       </view>
       <view class="reminder-list">
         <view
           v-for="(item, index) in todayReminders"
           :key="index"
-          class="reminder-item"
+          class="reminder-item touchable"
         >
           <view class="medicine-info">
             <text class="medicine-name">{{ item.name }}</text>
@@ -32,36 +44,50 @@
             :class="{ checked: item.isTakenToday }"
             @click="toggleMedicine(item)"
           >
-            {{ item.isTakenToday ? '✓ 已服用' : '服用' }}
+            <text v-if="item.isTakenToday" class="check-icon"></text>
+            <text class="check-text">{{ item.isTakenToday ? '已服用' : '服用' }}</text>
           </view>
         </view>
       </view>
     </view>
 
     <!-- 健康数据卡片 -->
-    <view class="health-card">
+    <view class="health-card card">
       <view class="card-header">
-        <text class="card-title">💓 健康数据</text>
-        <text class="more" @click="goToHealth">查看详情 ></text>
+        <view class="card-title-group">
+          <view class="card-icon health-icon">
+            <text class="icon-heart"></text>
+          </view>
+          <text class="card-title">健康数据</text>
+        </view>
+        <text class="more-link" @click="goToHealth">查看详情</text>
       </view>
       <view class="health-grid">
-        <view class="health-item" @click="addHealthRecord(1)">
-          <text class="health-icon">🩺</text>
+        <view class="health-item touchable" @click="addHealthRecord(1)">
+          <view class="health-item-icon bp-icon">
+            <text class="icon-bp"></text>
+          </view>
           <text class="health-label">血压</text>
           <text class="health-value">{{ healthData.bloodPressure || '--' }}</text>
         </view>
-        <view class="health-item" @click="addHealthRecord(2)">
-          <text class="health-icon">🩸</text>
+        <view class="health-item touchable" @click="addHealthRecord(2)">
+          <view class="health-item-icon sugar-icon">
+            <text class="icon-sugar"></text>
+          </view>
           <text class="health-label">血糖</text>
           <text class="health-value">{{ healthData.bloodSugar || '--' }}</text>
         </view>
-        <view class="health-item" @click="addHealthRecord(3)">
-          <text class="health-icon">💗</text>
+        <view class="health-item touchable" @click="addHealthRecord(3)">
+          <view class="health-item-icon hr-icon">
+            <text class="icon-heartrate"></text>
+          </view>
           <text class="health-label">心率</text>
           <text class="health-value">{{ healthData.heartRate || '--' }}</text>
         </view>
-        <view class="health-item" @click="addHealthRecord(5)">
-          <text class="health-icon">⚖️</text>
+        <view class="health-item touchable" @click="addHealthRecord(5)">
+          <view class="health-item-icon weight-icon">
+            <text class="icon-weight"></text>
+          </view>
           <text class="health-label">体重</text>
           <text class="health-value">{{ healthData.weight || '--' }}</text>
         </view>
@@ -70,20 +96,28 @@
 
     <!-- 快捷功能 -->
     <view class="quick-actions">
-      <view class="action-item" @click="goToStory">
-        <view class="action-icon">📖</view>
+      <view class="action-item touchable" @click="goToStory">
+        <view class="action-icon story-action">
+          <text class="icon-book"></text>
+        </view>
         <text class="action-text">记录故事</text>
       </view>
-      <view class="action-item" @click="goToAI">
-        <view class="action-icon">🤖</view>
+      <view class="action-item touchable" @click="goToAI">
+        <view class="action-icon ai-action">
+          <text class="icon-chat"></text>
+        </view>
         <text class="action-text">AI陪伴</text>
       </view>
-      <view class="action-item" @click="goToHealth">
-        <view class="action-icon">💊</view>
+      <view class="action-item touchable" @click="goToHealth">
+        <view class="action-icon medicine-action">
+          <text class="icon-medicine"></text>
+        </view>
         <text class="action-text">用药管理</text>
       </view>
-      <view class="action-item" @click="callFamily">
-        <view class="action-icon">📞</view>
+      <view class="action-item touchable" @click="callFamily">
+        <view class="action-icon call-action">
+          <text class="icon-phone"></text>
+        </view>
         <text class="action-text">呼叫家人</text>
       </view>
     </view>
@@ -91,14 +125,19 @@
     <!-- 最新故事 -->
     <view class="story-section">
       <view class="section-header">
-        <text class="section-title">📚 最新故事</text>
-        <text class="more" @click="goToStoryList">更多 ></text>
+        <view class="section-title-group">
+          <view class="section-icon">
+            <text class="icon-stories"></text>
+          </view>
+          <text class="section-title">最新故事</text>
+        </view>
+        <text class="more-link" @click="goToStoryList">更多</text>
       </view>
       <view v-if="stories.length > 0" class="story-list">
         <view
           v-for="story in stories"
           :key="story.id"
-          class="story-card"
+          class="story-card touchable"
           @click="goToStoryDetail(story.id)"
         >
           <image
@@ -107,6 +146,9 @@
             :src="story.images[0]"
             mode="aspectFill"
           ></image>
+          <view v-else class="story-image-placeholder">
+            <text class="icon-image"></text>
+          </view>
           <view class="story-content">
             <text class="story-title">{{ story.title }}</text>
             <text class="story-text">{{ story.content }}</text>
@@ -118,7 +160,12 @@
         </view>
       </view>
       <view v-else class="empty-state">
-        <text class="empty-text">还没有故事，快去记录吧~</text>
+        <view class="empty-icon">
+          <text class="icon-empty"></text>
+        </view>
+        <text class="empty-text">还没有故事</text>
+        <text class="empty-hint">快去记录生活中的美好时刻吧</text>
+        <button class="empty-btn touchable" @click="goToStory">开始记录</button>
       </view>
     </view>
   </view>
@@ -162,7 +209,6 @@ export default {
   },
 
   methods: {
-    // 初始化页面
     async initPage() {
       const userInfo = getUserInfo();
       if (userInfo) {
@@ -175,7 +221,6 @@ export default {
       this.loadStories();
     },
 
-    // 更新问候语
     updateGreeting() {
       const hour = new Date().getHours();
       if (hour < 6) {
@@ -193,7 +238,6 @@ export default {
       }
     },
 
-    // 加载用药提醒
     async loadReminders() {
       try {
         const result = await api.health.reminders();
@@ -203,13 +247,11 @@ export default {
       }
     },
 
-    // 加载健康数据
     async loadHealthData() {
       try {
         const result = await api.health.stats(7);
         const stats = result.data;
         
-        // 获取最新的数据
         if (stats.bloodPressure.length > 0) {
           const latest = stats.bloodPressure[stats.bloodPressure.length - 1];
           this.healthData.bloodPressure = `${latest.systolic}/${latest.diastolic}`;
@@ -234,7 +276,6 @@ export default {
       }
     },
 
-    // 加载最新故事
     async loadStories() {
       try {
         const result = await api.story.list({ page: 1, limit: 3 });
@@ -244,7 +285,6 @@ export default {
       }
     },
 
-    // 切换用药状态
     async toggleMedicine(item) {
       try {
         await api.health.medicineRecords.create({
@@ -260,19 +300,16 @@ export default {
       }
     },
 
-    // 添加健康记录
     addHealthRecord(type) {
       uni.navigateTo({
         url: `/pages/health/health?type=${type}`,
       });
     },
 
-    // 格式化时间
     formatTime(time) {
       return formatRelativeTime(time);
     },
 
-    // 导航方法
     goToHealth() {
       uni.switchTab({
         url: '/pages/health/health',
@@ -286,7 +323,7 @@ export default {
     },
 
     goToAI() {
-      uni.switchTab({
+      uni.navigateTo({
         url: '/pages/ai/chat',
       });
     },
@@ -303,16 +340,16 @@ export default {
       });
     },
 
-    // 呼叫家人
     callFamily() {
       uni.showModal({
         title: '呼叫家人',
         content: '是否拨打紧急联系人电话？',
+        confirmText: '拨打',
+        confirmColor: '#2D5A4A',
         success: (res) => {
           if (res.confirm) {
-            // TODO: 实现呼叫家人功能
             uni.makePhoneCall({
-              phoneNumber: '10086', // 替换为实际家人电话
+              phoneNumber: '10086',
             });
           }
         },
@@ -323,49 +360,118 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+// 主题变量
+$primary: #2D5A4A;
+$primary-light: #3D7A64;
+$accent: #E07B39;
+$accent-light: #F5A66B;
+$success: #52B788;
+$warning: #E9A63A;
+$error: #D64545;
+
+$text-primary: #1A1A1A;
+$text-secondary: #4A4A4A;
+$text-muted: #6B6B6B;
+
+$bg-page: #FBF8F4;
+$bg-card: #FFFFFF;
+$bg-warm: #F5EDE4;
+$bg-soft: #F0E8DE;
+
+$border: #E5DDD5;
+
 .home-page {
   min-height: 100vh;
-  background: #F7F8FA;
-  padding-bottom: 120rpx;
+  background: $bg-page;
+  padding-bottom: 140rpx;
 }
 
+// 头部区域
 .header {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: 60rpx 40rpx 40rpx;
-  color: #FFFFFF;
+  background: linear-gradient(145deg, $primary 0%, $primary-light 100%);
+  padding: 80rpx 40rpx 60rpx;
+  position: relative;
+  overflow: hidden;
 
-  .greeting {
-    margin-bottom: 16rpx;
+  .header-content {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
 
-    .time {
+  .greeting-section {
+    .greeting-time {
       display: block;
-      font-size: 40rpx;
+      font-size: 52rpx;
+      font-weight: 700;
+      color: #FFFFFF;
+      margin-bottom: 8rpx;
+      letter-spacing: 2rpx;
+    }
+
+    .greeting-name {
+      display: block;
+      font-size: 36rpx;
       font-weight: 500;
+      color: rgba(255, 255, 255, 0.95);
       margin-bottom: 12rpx;
     }
 
-    .name {
+    .greeting-wish {
       display: block;
-      font-size: 32rpx;
-      opacity: 0.9;
+      font-size: 28rpx;
+      color: rgba(255, 255, 255, 0.8);
+      letter-spacing: 1rpx;
     }
   }
 
-  .weather {
+  .weather-badge {
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(10px);
+    padding: 16rpx 24rpx;
+    border-radius: 40rpx;
+
+    .weather-icon {
+      width: 48rpx;
+      height: 48rpx;
+      margin-right: 12rpx;
+      
+      .icon-sun::before {
+        content: "☀️";
+        font-size: 32rpx;
+      }
+    }
+
     .weather-text {
       font-size: 28rpx;
-      opacity: 0.8;
+      color: #FFFFFF;
+      font-weight: 500;
     }
+  }
+
+  .header-decoration {
+    position: absolute;
+    top: -60rpx;
+    right: -60rpx;
+    width: 240rpx;
+    height: 240rpx;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 50%;
+    z-index: 1;
   }
 }
 
-.reminder-card,
-.health-card {
-  margin: 32rpx;
-  padding: 32rpx;
-  background: #FFFFFF;
-  border-radius: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+// 通用卡片样式
+.card {
+  background: $bg-card;
+  margin: 28rpx 32rpx;
+  padding: 36rpx;
+  border-radius: 28rpx;
+  box-shadow: 0 8rpx 32rpx rgba(45, 90, 74, 0.06);
 }
 
 .card-header {
@@ -374,34 +480,72 @@ export default {
   align-items: center;
   margin-bottom: 32rpx;
 
+  .card-title-group {
+    display: flex;
+    align-items: center;
+  }
+
+  .card-icon {
+    width: 56rpx;
+    height: 56rpx;
+    border-radius: 14rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 16rpx;
+    font-size: 28rpx;
+
+    &.reminder-icon {
+      background: rgba(224, 123, 57, 0.12);
+      &::before { content: "💊"; }
+    }
+
+    &.health-icon {
+      background: rgba(82, 183, 136, 0.12);
+      &::before { content: "❤️"; }
+    }
+  }
+
   .card-title {
     font-size: 40rpx;
+    font-weight: 700;
+    color: $text-primary;
+    letter-spacing: 1rpx;
+  }
+
+  .badge-count {
+    font-size: 30rpx;
+    color: $accent;
     font-weight: 600;
-    color: #333333;
+    background: rgba(224, 123, 57, 0.1);
+    padding: 8rpx 20rpx;
+    border-radius: 20rpx;
   }
 
-  .remind-count {
-    font-size: 32rpx;
-    color: #FF6B6B;
+  .more-link {
+    font-size: 30rpx;
+    color: $primary;
     font-weight: 500;
-  }
-
-  .more {
-    font-size: 28rpx;
-    color: #999999;
+    padding: 8rpx 16rpx;
+    
+    &::after {
+      content: " →";
+    }
   }
 }
 
+// 用药提醒卡片
 .reminder-list {
   .reminder-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 24rpx 0;
-    border-bottom: 1rpx solid #F2F3F5;
+    padding: 28rpx 0;
+    border-bottom: 2rpx solid $bg-soft;
 
     &:last-child {
       border-bottom: none;
+      padding-bottom: 0;
     }
 
     .medicine-info {
@@ -410,32 +554,43 @@ export default {
       .medicine-name {
         display: block;
         font-size: 36rpx;
-        color: #333333;
-        margin-bottom: 8rpx;
+        font-weight: 600;
+        color: $text-primary;
+        margin-bottom: 10rpx;
       }
 
       .medicine-dosage {
         display: block;
         font-size: 28rpx;
-        color: #999999;
+        color: $text-muted;
       }
     }
 
     .check-btn {
-      padding: 12rpx 32rpx;
+      display: flex;
+      align-items: center;
+      padding: 16rpx 36rpx;
       font-size: 32rpx;
-      color: #1989FA;
-      background: #E6F2FF;
+      font-weight: 500;
+      color: $primary;
+      background: $bg-warm;
       border-radius: 40rpx;
+      transition: all 0.3s ease;
+
+      .check-icon::before {
+        content: "✓";
+        margin-right: 8rpx;
+      }
 
       &.checked {
-        color: #07C160;
-        background: #E8F7ED;
+        color: #FFFFFF;
+        background: $success;
       }
     }
   }
 }
 
+// 健康数据网格
 .health-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -445,34 +600,69 @@ export default {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 32rpx 16rpx;
-    background: #F7F8FA;
-    border-radius: 16rpx;
+    padding: 36rpx 20rpx;
+    background: $bg-page;
+    border-radius: 20rpx;
+    border: 2rpx solid $bg-soft;
+    transition: all 0.3s ease;
 
-    .health-icon {
-      font-size: 64rpx;
+    &:active {
+      background: $bg-warm;
+      border-color: $primary;
+    }
+
+    .health-item-icon {
+      width: 72rpx;
+      height: 72rpx;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       margin-bottom: 16rpx;
+      font-size: 36rpx;
+
+      &.bp-icon {
+        background: rgba(91, 143, 185, 0.15);
+        &::before { content: "🩺"; }
+      }
+
+      &.sugar-icon {
+        background: rgba(224, 123, 57, 0.15);
+        &::before { content: "🩸"; }
+      }
+
+      &.hr-icon {
+        background: rgba(214, 69, 69, 0.12);
+        &::before { content: "💗"; }
+      }
+
+      &.weight-icon {
+        background: rgba(82, 183, 136, 0.15);
+        &::before { content: "⚖️"; }
+      }
     }
 
     .health-label {
-      font-size: 28rpx;
-      color: #999999;
+      font-size: 30rpx;
+      color: $text-muted;
       margin-bottom: 12rpx;
     }
 
     .health-value {
       font-size: 32rpx;
-      font-weight: 500;
-      color: #333333;
+      font-weight: 600;
+      color: $text-primary;
     }
   }
 }
 
+// 快捷功能
 .quick-actions {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 24rpx;
+  gap: 20rpx;
   padding: 32rpx;
+  margin: 0 16rpx;
 
   .action-item {
     display: flex;
@@ -480,67 +670,123 @@ export default {
     align-items: center;
 
     .action-icon {
-      width: 96rpx;
-      height: 96rpx;
-      background: #FFFFFF;
-      border-radius: 24rpx;
+      width: 108rpx;
+      height: 108rpx;
+      background: $bg-card;
+      border-radius: 28rpx;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 48rpx;
       margin-bottom: 16rpx;
-      box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+      box-shadow: 0 6rpx 20rpx rgba(45, 90, 74, 0.08);
+      transition: all 0.3s ease;
+
+      &.story-action {
+        background: linear-gradient(135deg, #E8F5E9 0%, #C8E6C9 100%);
+        &::before { content: "📖"; }
+      }
+
+      &.ai-action {
+        background: linear-gradient(135deg, #E3F2FD 0%, #BBDEFB 100%);
+        &::before { content: "🤖"; }
+      }
+
+      &.medicine-action {
+        background: linear-gradient(135deg, #FFF3E0 0%, #FFE0B2 100%);
+        &::before { content: "💊"; }
+      }
+
+      &.call-action {
+        background: linear-gradient(135deg, #FCE4EC 0%, #F8BBD9 100%);
+        &::before { content: "📞"; }
+      }
     }
 
     .action-text {
       font-size: 28rpx;
-      color: #666666;
+      font-weight: 500;
+      color: $text-secondary;
     }
   }
 }
 
+// 故事区域
 .story-section {
-  padding: 0 32rpx;
+  padding: 0 32rpx 32rpx;
 
   .section-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 24rpx;
+    margin-bottom: 28rpx;
+
+    .section-title-group {
+      display: flex;
+      align-items: center;
+
+      .section-icon {
+        width: 52rpx;
+        height: 52rpx;
+        margin-right: 12rpx;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 32rpx;
+        
+        &::before { content: "📚"; }
+      }
+    }
 
     .section-title {
       font-size: 40rpx;
-      font-weight: 600;
-      color: #333333;
-    }
-
-    .more {
-      font-size: 28rpx;
-      color: #999999;
+      font-weight: 700;
+      color: $text-primary;
     }
   }
 
   .story-list {
     .story-card {
-      background: #FFFFFF;
-      border-radius: 16rpx;
-      padding: 24rpx;
+      background: $bg-card;
+      border-radius: 24rpx;
+      padding: 28rpx;
       margin-bottom: 24rpx;
-      box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+      box-shadow: 0 6rpx 24rpx rgba(45, 90, 74, 0.06);
+      display: flex;
+      gap: 24rpx;
 
       .story-image {
-        width: 100%;
-        height: 320rpx;
-        border-radius: 12rpx;
-        margin-bottom: 16rpx;
+        width: 200rpx;
+        height: 160rpx;
+        border-radius: 16rpx;
+        flex-shrink: 0;
+        object-fit: cover;
+      }
+
+      .story-image-placeholder {
+        width: 200rpx;
+        height: 160rpx;
+        border-radius: 16rpx;
+        flex-shrink: 0;
+        background: $bg-warm;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 48rpx;
+        color: $text-muted;
+
+        &::before { content: "🖼️"; }
       }
 
       .story-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+
         .story-title {
-          display: block;
-          font-size: 36rpx;
-          font-weight: 500;
-          color: #333333;
+          font-size: 34rpx;
+          font-weight: 600;
+          color: $text-primary;
           margin-bottom: 12rpx;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -548,11 +794,10 @@ export default {
         }
 
         .story-text {
-          display: block;
-          font-size: 32rpx;
-          color: #666666;
+          font-size: 28rpx;
+          color: $text-secondary;
           line-height: 1.6;
-          margin-bottom: 16rpx;
+          flex: 1;
           overflow: hidden;
           text-overflow: ellipsis;
           display: -webkit-box;
@@ -564,11 +809,12 @@ export default {
           display: flex;
           justify-content: space-between;
           align-items: center;
+          margin-top: 16rpx;
 
           .story-author,
           .story-time {
-            font-size: 28rpx;
-            color: #999999;
+            font-size: 26rpx;
+            color: $text-muted;
           }
         }
       }
@@ -577,12 +823,54 @@ export default {
 
   .empty-state {
     text-align: center;
-    padding: 80rpx 0;
+    padding: 80rpx 40rpx;
+    background: $bg-card;
+    border-radius: 24rpx;
+    box-shadow: 0 6rpx 24rpx rgba(45, 90, 74, 0.06);
+
+    .empty-icon {
+      margin-bottom: 24rpx;
+      font-size: 64rpx;
+      
+      &::before { content: "📝"; }
+    }
 
     .empty-text {
-      font-size: 32rpx;
-      color: #999999;
+      display: block;
+      font-size: 36rpx;
+      font-weight: 600;
+      color: $text-primary;
+      margin-bottom: 12rpx;
     }
+
+    .empty-hint {
+      display: block;
+      font-size: 28rpx;
+      color: $text-muted;
+      margin-bottom: 36rpx;
+    }
+
+    .empty-btn {
+      display: inline-block;
+      padding: 20rpx 56rpx;
+      font-size: 32rpx;
+      font-weight: 600;
+      color: #FFFFFF;
+      background: linear-gradient(135deg, $primary 0%, $primary-light 100%);
+      border-radius: 40rpx;
+      border: none;
+      box-shadow: 0 8rpx 24rpx rgba(45, 90, 74, 0.2);
+    }
+  }
+}
+
+// 触控反馈
+.touchable {
+  transition: transform 0.15s ease, opacity 0.15s ease;
+  
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.9;
   }
 }
 </style>
