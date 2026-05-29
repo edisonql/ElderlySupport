@@ -301,8 +301,9 @@ export default {
     },
 
     addHealthRecord(type) {
-      uni.navigateTo({
-        url: `/pages/health/health?type=${type}`,
+      uni.setStorageSync('openHealthModalType', type);
+      uni.switchTab({
+        url: '/pages/health/health',
       });
     },
 

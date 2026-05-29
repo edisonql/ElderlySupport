@@ -246,6 +246,14 @@ export default {
   onShow() {
     this.loadReminders();
     this.loadRecentRecords();
+    
+    const type = uni.getStorageSync('openHealthModalType');
+    if (type) {
+      uni.removeStorageSync('openHealthModalType');
+      this.$nextTick(() => {
+        this.showRecordModal(Number(type));
+      });
+    }
   },
   
   onLoad() {
@@ -453,15 +461,11 @@ export default {
     },
 
     goToMedicines() {
-      uni.navigateTo({
-        url: '/pages/health/medicines',
-      });
+      uni.showToast({ title: '用药管理模块开发中，敬请期待', icon: 'none' });
     },
 
     goToRecords() {
-      uni.navigateTo({
-        url: '/pages/health/records',
-      });
+      uni.showToast({ title: '健康记录详情开发中，敬请期待', icon: 'none' });
     },
   },
 };
