@@ -5,7 +5,7 @@
       <view class="cover-section">
         <image
           class="cover-image"
-          :src="group.coverImage || 'https://picsum.photos/400/300?random=cover'"
+          :src="group.coverImage || ''"
           mode="aspectFill"
         ></image>
         <view class="cover-overlay">
@@ -127,9 +127,29 @@
 
       <!-- 成员 Tab -->
       <view v-show="currentTab === 'members'" class="tab-content">
-        <view class="empty-tab">
+        <view v-if="members.length > 0" class="member-list">
+          <view
+            v-for="member in members"
+            :key="member.id"
+            class="member-card"
+          >
+            <image
+              class="member-avatar"
+              :src="member.avatar || '/static/avatar-default.png'"
+              mode="aspectFill"
+            ></image>
+            <view class="member-info">
+              <text class="member-name">{{ member.nickname }}</text>
+              <text class="member-time">加入于 {{ formatDate(member.joinedAt) }}</text>
+            </view>
+            <view class="member-role" :class="`role-${member.role}`">
+              <text>{{ member.roleLabel }}</text>
+            </view>
+          </view>
+        </view>
+        <view v-else class="empty-tab">
           <text class="empty-icon">👥</text>
-          <text class="empty-text">成员列表功能开发中</text>
+          <text class="empty-text">暂无成员</text>
         </view>
       </view>
     </scroll-view>
@@ -174,6 +194,7 @@ export default {
       currentTab: 'posts',
       posts: [],
       activities: [],
+      members: [],
       showPostModal: false,
       postContent: '',
     };
@@ -218,6 +239,9 @@ export default {
 
     switchTab(tab) {
       this.currentTab = tab;
+      if (tab === 'members' && this.members.length === 0) {
+        this.loadMembers();
+      }
     },
 
     formatTime(date) {
@@ -228,6 +252,21 @@ export default {
       if (!date) return '';
       const d = new Date(date);
       return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    },
+
+    async loadMembers() {
+      try {
+        const res = await api.social.groups.members(this.groupId);
+        this.members = res.data || [];
+      } catch (err) {
+        console.error('加载成员列表失败:', err);
+      }
+    },
+
+    formatDate(date) {
+      if (!date) return '';
+      const d = new Date(date);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     },
 
     async handleJoin() {
@@ -258,9 +297,16 @@ export default {
     },
 
     handleMessage() {
-      uni.showToast({
-        title: '私信功能开发中',
-        icon: 'none',
+      const creatorId = this.group.creator?.id;
+      if (!creatorId) {
+        uni.showToast({
+          title: '暂无组长信息',
+          icon: 'none',
+        });
+        return;
+      }
+      uni.navigateTo({
+        url: `/pages/social/chat?friendId=${creatorId}`,
       });
     },
 
@@ -392,7 +438,7 @@ export default {
     border-radius: 12rpx;
 
     &.primary {
-      background: #2D7FF9;
+      background: #2D5A4A;
       color: #FFFFFF;
 
       &.disabled {
@@ -422,9 +468,9 @@ export default {
     color: #666666;
 
     &.active {
-      color: #2D7FF9;
+      color: #2D5A4A;
       font-weight: 600;
-      border-bottom: 4rpx solid #2D7FF9;
+      border-bottom: 4rpx solid #2D5A4A;
       margin-bottom: -1rpx;
     }
   }
@@ -500,7 +546,7 @@ export default {
         padding: 24rpx 0;
         font-size: 32rpx;
         color: #FFFFFF;
-        background: #2D7FF9;
+        background: #2D5A4A;
         border-radius: 12rpx;
       }
     }
@@ -624,8 +670,8 @@ export default {
     .join-btn {
       padding: 12rpx 28rpx;
       font-size: 26rpx;
-      color: #2D7FF9;
-      border: 1rpx solid #2D7FF9;
+      color: #2D5A4A;
+      border: 1rpx solid #2D5A4A;
       border-radius: 32rpx;
     }
   }
@@ -651,6 +697,65 @@ export default {
   .empty-hint {
     font-size: 28rpx;
     color: #999999;
+  }
+}
+
+.member-list {
+  .member-card {
+    display: flex;
+    align-items: center;
+    background: #FFFFFF;
+    border-radius: 16rpx;
+    padding: 24rpx;
+    margin-bottom: 20rpx;
+    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+  }
+
+  .member-avatar {
+    width: 88rpx;
+    height: 88rpx;
+    border-radius: 50%;
+    margin-right: 20rpx;
+    background: #F0F0F0;
+  }
+
+  .member-info {
+    flex: 1;
+
+    .member-name {
+      display: block;
+      font-size: 32rpx;
+      font-weight: 500;
+      color: #333333;
+      margin-bottom: 8rpx;
+    }
+
+    .member-time {
+      display: block;
+      font-size: 24rpx;
+      color: #999999;
+    }
+  }
+
+  .member-role {
+    padding: 8rpx 20rpx;
+    font-size: 24rpx;
+    border-radius: 24rpx;
+
+    &.role-3 {
+      color: #E07B39;
+      background: rgba(224, 123, 57, 0.12);
+    }
+
+    &.role-2 {
+      color: #2D5A4A;
+      background: rgba(45, 127, 249, 0.12);
+    }
+
+    &.role-1 {
+      color: #999999;
+      background: #F5F5F5;
+    }
   }
 }
 </style>

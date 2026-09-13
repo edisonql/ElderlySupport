@@ -1,5 +1,54 @@
 <template>
   <view class="chat-page">
+    <!-- 顶栏 -->
+    <view class="chat-header">
+      <view class="header-btn touchable" @click="toggleHistory">
+        <text class="header-btn-icon">📜</text>
+      </view>
+      <view class="header-title">
+        <text class="header-title-text">{{ conversationTitle || 'AI小伴' }}</text>
+      </view>
+      <view class="header-right">
+        <view v-if="conversationId" class="header-btn touchable" @click="confirmEndConversation">
+          <text class="header-btn-icon">⏹️</text>
+        </view>
+        <view class="header-btn touchable" @click="startNewConversation">
+          <text class="header-btn-icon">➕</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 对话历史抽屉 -->
+    <view v-if="showHistory" class="history-overlay" @click="showHistory = false">
+      <view class="history-drawer" @click.stop>
+        <view class="history-header">
+          <text class="history-title">对话记录</text>
+          <text class="history-close touchable" @click="showHistory = false">✕</text>
+        </view>
+        <scroll-view class="history-list" scroll-y>
+          <view
+            v-for="conv in conversations"
+            :key="conv.conversationId"
+            class="history-item touchable"
+            :class="{ active: conv.conversationId === conversationId }"
+            @click="switchConversation(conv.conversationId)"
+          >
+            <view class="history-item-main">
+              <text class="history-item-preview">{{ conv.lastMessage || '空对话' }}</text>
+              <text class="history-item-time">{{ formatConvTime(conv.updatedAt) }}</text>
+            </view>
+            <view
+              class="history-item-status"
+              :class="{ ended: conv.status !== 1 }"
+            >{{ conv.status === 1 ? '进行中' : '已结束' }}</view>
+          </view>
+          <view v-if="conversations.length === 0" class="history-empty">
+            <text class="history-empty-text">暂无对话记录</text>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
     <!-- 聊天消息列表 -->
     <scroll-view
       class="message-list"
@@ -14,7 +63,7 @@
         </view>
         <text class="welcome-title">您好，我是AI小伴</text>
         <text class="welcome-subtitle">有什么可以帮助您的吗？</text>
-        
+
         <view class="quick-questions">
           <view class="quick-item touchable" @click="sendQuickMessage('今天天气怎么样？')">
             <text class="quick-icon">🌤️</text>
@@ -71,9 +120,26 @@
       </view>
     </scroll-view>
 
+    <!-- 语音录入弹窗 -->
+    <view v-if="showVoiceInput" class="voice-modal-overlay" @click="showVoiceInput = false">
+      <view class="voice-modal-content" @click.stop>
+        <view class="voice-modal-header">
+          <text class="voice-modal-title">语音输入</text>
+          <text class="voice-modal-close" @click="showVoiceInput = false">✕</text>
+        </view>
+        <voice-input
+          @record="handleVoiceRecord"
+          @convert="handleVoiceConvert"
+        />
+      </view>
+    </view>
+
     <!-- 输入区域 -->
     <view class="input-area safe-bottom">
       <view class="input-container">
+        <view class="voice-btn touchable" @click="openVoiceInput">
+          <text class="voice-btn-icon">🎤</text>
+        </view>
         <input
           class="message-input"
           v-model="inputText"
@@ -108,14 +174,32 @@ export default {
       isLoading: false,
       conversationId: '',
       scrollTop: 0,
+      showVoiceInput: false,
+      showHistory: false,
+      conversations: [],
+      historyLoading: false,
+      conversationTitle: '',
     };
   },
 
   onLoad() {
     this.loadHistory();
+    this.loadConversations();
   },
 
   methods: {
+    async loadConversations() {
+      this.historyLoading = true;
+      try {
+        const result = await api.ai.conversations({ page: 1, limit: 50 });
+        this.conversations = result.data.list || [];
+      } catch (error) {
+        console.error('加载对话列表失败:', error);
+      } finally {
+        this.historyLoading = false;
+      }
+    },
+
     async loadHistory() {
       try {
         const result = await api.ai.conversations({ page: 1, limit: 1 });
@@ -123,6 +207,9 @@ export default {
           const conversation = result.data.list[0];
           if (conversation.status === 1) {
             this.conversationId = conversation.conversationId;
+            this.conversationTitle = conversation.lastMessage
+              ? conversation.lastMessage.slice(0, 20) + (conversation.lastMessage.length > 20 ? '...' : '')
+              : 'AI小伴';
             const detail = await api.ai.conversationDetail(this.conversationId);
             this.messages = detail.data.messages.map(msg => ({
               ...msg,
@@ -133,6 +220,70 @@ export default {
         }
       } catch (error) {
         console.error('加载历史失败:', error);
+      }
+    },
+
+    toggleHistory() {
+      this.showHistory = !this.showHistory;
+      if (this.showHistory && this.conversations.length === 0) {
+        this.loadConversations();
+      }
+    },
+
+    async switchConversation(convId) {
+      this.showHistory = false;
+      if (convId === this.conversationId) return;
+      this.isLoading = true;
+      try {
+        const detail = await api.ai.conversationDetail(convId);
+        this.conversationId = convId;
+        this.messages = detail.data.messages.map(msg => ({
+          ...msg,
+          timestamp: new Date(msg.timestamp),
+        }));
+        this.conversationTitle = detail.data.messages[detail.data.messages.length - 1]?.content?.slice(0, 20) || 'AI小伴';
+        this.scrollToBottom();
+      } catch (error) {
+        console.error('切换对话失败:', error);
+        showError('切换对话失败');
+      } finally {
+        this.isLoading = false;
+      }
+    },
+
+    startNewConversation() {
+      this.conversationId = '';
+      this.messages = [];
+      this.inputText = '';
+      this.conversationTitle = '';
+      this.scrollToBottom();
+    },
+
+    confirmEndConversation() {
+      uni.showModal({
+        title: '结束对话',
+        content: '确定要结束当前对话吗？结束后将无法继续发送消息。',
+        confirmColor: '#2D5A4A',
+        success: async (res) => {
+          if (res.confirm) {
+            await this.endConversation();
+          }
+        },
+      });
+    },
+
+    async endConversation() {
+      if (!this.conversationId) return;
+      try {
+        await api.ai.endConversation(this.conversationId);
+        uni.showToast({ title: '对话已结束', icon: 'success' });
+        this.conversationId = '';
+        this.messages = [];
+        this.conversationTitle = '';
+        this.loadConversations();
+      } catch (error) {
+        console.error('结束对话失败:', error);
+        showError('结束对话失败');
       }
     },
 
@@ -165,6 +316,8 @@ export default {
 
         if (!this.conversationId) {
           this.conversationId = result.data.conversationId;
+          this.conversationTitle = text.slice(0, 20) + (text.length > 20 ? '...' : '');
+          this.loadConversations();
         }
 
         const aiMessage = {
@@ -208,6 +361,22 @@ export default {
       return formatRelativeTime(time);
     },
 
+    formatConvTime(date) {
+      if (!date) return '';
+      const d = new Date(date);
+      const now = new Date();
+      const isToday = d.toDateString() === now.toDateString();
+      if (isToday) {
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+      const yesterday = new Date(now);
+      yesterday.setDate(yesterday.getDate() - 1);
+      if (d.toDateString() === yesterday.toDateString()) {
+        return '昨天';
+      }
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    },
+
     scrollToBottom() {
       this.$nextTick(() => {
         this.scrollTop = 9999999;
@@ -237,6 +406,161 @@ $bg-soft: #F0E8DE;
   display: flex;
   flex-direction: column;
   background: $bg-page;
+}
+
+// 顶栏
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 32rpx;
+  background: $bg-card;
+  border-bottom: 2rpx solid $bg-soft;
+  box-shadow: 0 4rpx 20rpx rgba(45, 90, 74, 0.04);
+
+  .header-title {
+    flex: 1;
+    text-align: center;
+    overflow: hidden;
+
+    .header-title-text {
+      font-size: 36rpx;
+      font-weight: 700;
+      color: $text-primary;
+    }
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+  }
+
+  .header-btn {
+    width: 72rpx;
+    height: 72rpx;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: $bg-warm;
+
+    .header-btn-icon {
+      font-size: 36rpx;
+    }
+  }
+}
+
+// 对话历史抽屉
+.history-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1000;
+
+  .history-drawer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 560rpx;
+    background: $bg-page;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 8rpx 0 32rpx rgba(0, 0, 0, 0.12);
+
+    .history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 40rpx 32rpx 24rpx;
+      background: $bg-card;
+      border-bottom: 2rpx solid $bg-soft;
+
+      .history-title {
+        font-size: 36rpx;
+        font-weight: 700;
+        color: $text-primary;
+      }
+
+      .history-close {
+        font-size: 40rpx;
+        color: $text-muted;
+      }
+    }
+
+    .history-list {
+      flex: 1;
+      padding: 20rpx;
+
+      .history-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: $bg-card;
+        border-radius: 20rpx;
+        padding: 24rpx;
+        margin-bottom: 16rpx;
+        border: 2rpx solid $bg-soft;
+
+        &.active {
+          border-color: $primary;
+          background: rgba(45, 90, 74, 0.06);
+        }
+
+        .history-item-main {
+          flex: 1;
+          overflow: hidden;
+          margin-right: 16rpx;
+
+          .history-item-preview {
+            display: block;
+            font-size: 30rpx;
+            color: $text-primary;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 8rpx;
+          }
+
+          .history-item-time {
+            display: block;
+            font-size: 24rpx;
+            color: $text-muted;
+          }
+        }
+
+        .history-item-status {
+          flex-shrink: 0;
+          font-size: 22rpx;
+          color: $primary;
+          padding: 6rpx 16rpx;
+          background: rgba(45, 90, 74, 0.12);
+          border-radius: 20rpx;
+
+          &.ended {
+            color: $text-muted;
+            background: $bg-soft;
+          }
+        }
+      }
+
+      .history-empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 120rpx 0;
+
+        .history-empty-text {
+          font-size: 30rpx;
+          color: $text-muted;
+        }
+      }
+    }
+  }
 }
 
 .message-list {

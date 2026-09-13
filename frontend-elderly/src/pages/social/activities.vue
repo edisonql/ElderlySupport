@@ -16,7 +16,7 @@
       >
         <image
           class="activity-cover"
-          :src="activity.coverImage || 'https://picsum.photos/400/300?random=act'"
+          :src="activity.coverImage || ''"
           mode="aspectFill"
         ></image>
         <view class="activity-info">
@@ -219,8 +219,8 @@ export default {
       .join-btn {
         padding: 12rpx 28rpx;
         font-size: 26rpx;
-        color: #2D7FF9;
-        border: 1rpx solid #2D7FF9;
+        color: #2D5A4A;
+        border: 1rpx solid #2D5A4A;
         border-radius: 32rpx;
 
         &.joined {

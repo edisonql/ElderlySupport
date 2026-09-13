@@ -19,6 +19,29 @@ export class HealthService {
 
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * 本地"今天"这一天，编码为 UTC 零点。
+   *
+   * Medicine.startDate / endDate 是 `@db.Date`（纯日期列，Prisma 以 UTC 零点承载）。
+   * 服务端时区为 +08 时，若直接存 new Date()，其 UTC 日期会因时差而偏移一天，
+   * 于是 `startDate: { lte: 今天 }` 会把当天新建的药品过滤掉，当天完全没有提醒、
+   * 要等第二天才生效。这里统一取"本地日历日"并归一到 UTC 零点，与列语义一致。
+   */
+  private calendarDay(date: Date = new Date()): Date {
+    return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  }
+
+  /**
+   * 本地自然日区间 [今天零点, 明天零点)，用于 plannedTime 这类真实时间戳。
+   */
+  private localDayRange(date: Date = new Date()): { start: Date; end: Date } {
+    const start = new Date(date);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    return { start, end };
+  }
+
   // ==================== 健康档案 ====================
 
   /**
@@ -252,17 +275,24 @@ export class HealthService {
    * 添加药品
    */
   async createMedicine(userId: string, dto: CreateMedicineDto) {
-    const medicine = await this.prisma.medicine.create({
-      data: {
-        userId: BigInt(userId),
-        name: dto.name,
-        dosage: dto.dosage || '',
-        frequency: dto.frequency || '',
-        usage: '', // 用法说明
-        note: dto.notes || '',
-        startDate: new Date(), // 默认今天开始
-      },
-    });
+    const data: any = {
+      userId: BigInt(userId),
+      name: dto.name,
+    };
+    if (dto.dosage !== undefined) data.dosage = dto.dosage;
+    if (dto.frequency !== undefined) data.frequency = dto.frequency;
+    if (dto.usage !== undefined) data.usage = dto.usage;
+    if (dto.reminderTimes !== undefined) data.reminderTimes = dto.reminderTimes;
+    if (dto.startDate !== undefined) data.startDate = this.calendarDay(new Date(dto.startDate));
+    if (dto.endDate !== undefined) data.endDate = new Date(dto.endDate);
+    if (dto.image !== undefined) data.image = dto.image;
+    if (dto.note !== undefined) data.note = dto.note;
+    // 默认值：startDate 取当天（纯日期），否则当天新增的药品会被"有效期内"过滤掉
+    if (!data.startDate) data.startDate = this.calendarDay();
+    if (!data.dosage) data.dosage = '';
+    if (!data.frequency) data.frequency = '';
+
+    const medicine = await this.prisma.medicine.create({ data });
 
     this.logger.log(`用户 ${userId} 添加了药品: ${medicine.id}`);
 
@@ -300,9 +330,20 @@ export class HealthService {
       throw new ForbiddenException('无权修改此药品');
     }
 
+    const data: any = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.dosage !== undefined) data.dosage = dto.dosage;
+    if (dto.frequency !== undefined) data.frequency = dto.frequency;
+    if (dto.usage !== undefined) data.usage = dto.usage;
+    if (dto.reminderTimes !== undefined) data.reminderTimes = dto.reminderTimes;
+    if (dto.startDate !== undefined) data.startDate = this.calendarDay(new Date(dto.startDate));
+    if (dto.endDate !== undefined) data.endDate = dto.endDate ? new Date(dto.endDate) : null;
+    if (dto.image !== undefined) data.image = dto.image;
+    if (dto.note !== undefined) data.note = dto.note;
+
     const updated = await this.prisma.medicine.update({
       where: { id: BigInt(id) },
-      data: dto,
+      data,
     });
 
     return this.formatMedicine(updated);
@@ -353,13 +394,56 @@ export class HealthService {
       throw new ForbiddenException('无权操作此药品');
     }
 
-    const record = await this.prisma.medicineRecord.create({
-      data: {
+    // 计划时间缺省时不能直接用当前时刻：唯一键是精确的 (userId, medicineId, plannedTime)，
+    // 定时任务生成的实例记录固定在 08:00:00.000 等整点时刻，用 new Date() 永远匹配不上，
+    // upsert 会走 create 分支，导致每次切换都插入一条重复记录。
+    // 因此优先复用当天该药品已有的实例记录的计划时间。
+    let plannedTime: Date;
+    if (dto.plannedTime) {
+      plannedTime = new Date(dto.plannedTime);
+    } else {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const startOfTomorrow = new Date(startOfToday);
+      startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
+
+      const existing = await this.prisma.medicineRecord.findFirst({
+        where: {
+          userId: BigInt(userId),
+          medicineId: BigInt(dto.medicineId),
+          plannedTime: { gte: startOfToday, lt: startOfTomorrow },
+        },
+        orderBy: { plannedTime: 'asc' },
+      });
+      plannedTime = existing ? existing.plannedTime : new Date();
+    }
+
+    const record = await this.prisma.medicineRecord.upsert({
+      where: {
+        userId_medicineId_plannedTime: {
+          userId: BigInt(userId),
+          medicineId: BigInt(dto.medicineId),
+          plannedTime,
+        },
+      },
+      create: {
         userId: BigInt(userId),
         medicineId: BigInt(dto.medicineId),
-        plannedTime: dto.plannedTime ? new Date(dto.plannedTime) : new Date(),
+        plannedTime,
         actualTime: dto.actualTime ? new Date(dto.actualTime) : null,
-        status: dto.status !== undefined ? dto.status : 1, // 默认已服用
+        status: dto.status !== undefined ? dto.status : 1,
+        note: dto.note,
+      },
+      update: {
+        // 取消打卡时前端会显式传 actualTime: null；必须区分"未传"(undefined，保持不变)
+        // 与"传了 null"（清空），否则取消打卡后仍残留旧的打卡时间。
+        actualTime:
+          dto.actualTime === undefined
+            ? undefined
+            : dto.actualTime
+              ? new Date(dto.actualTime)
+              : null,
+        status: dto.status !== undefined ? dto.status : undefined,
         note: dto.note,
       },
     });
@@ -383,7 +467,7 @@ export class HealthService {
     const skip = (page - 1) * limit;
     const where: any = {
       userId: BigInt(userId),
-      deletedAt: null,
+      status: { in: [0, 1, 2] },
     };
 
     if (medicineId) {
@@ -424,52 +508,184 @@ export class HealthService {
 
   /**
    * 获取今日用药提醒
+   *
+   * 定时任务（@Cron）只是提前把当天实例落库，不能作为唯一数据源：
+   * 新建药品、首次部署、或定时任务未执行时，medicineRecord 里当天没有任何记录，
+   * 提醒就会整体为空。因此这里以 Medicine.reminderTimes 为主生成"应有的提醒实例"，
+   * 再与已落库的记录按 (medicineId, plannedTime) 合并：已落库的带出真实 status，
+   * 未落库的以虚拟实例返回（recordId 为 null），由打卡时 upsert 落库。
    */
   async getTodayReminders(userId: string) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const { start: today, end: tomorrow } = this.localDayRange();
 
-    const medicines = await this.prisma.medicine.findMany({
-      where: {
-        userId: BigInt(userId),
-        status: 1, // 启用状态
-      },
-    });
-
-    const records = await this.prisma.medicineRecord.findMany({
-      where: {
-        userId: BigInt(userId),
-        plannedTime: {
-          gte: today,
-          lt: tomorrow,
+    const [records, medicines] = await Promise.all([
+      this.prisma.medicineRecord.findMany({
+        where: {
+          userId: BigInt(userId),
+          plannedTime: { gte: today, lt: tomorrow },
         },
-      },
-    });
+        include: { medicine: true },
+        orderBy: { plannedTime: 'asc' },
+      }),
+      this.prisma.medicine.findMany({
+        where: {
+          userId: BigInt(userId),
+          status: 1,
+          // startDate/endDate 是纯日期列，按"本地日历日"比较
+          startDate: { lte: this.calendarDay() },
+          OR: [{ endDate: null }, { endDate: { gte: this.calendarDay() } }],
+        },
+      }),
+    ]);
 
-    const takenMedicineIds = new Set(
-      records.filter((r) => r.status === 1).map((r) => r.medicineId.toString()),
+    // 已落库实例：key = `${medicineId}@${plannedTime.getTime()}`
+    const recordMap = new Map<string, (typeof records)[number]>();
+    for (const record of records) {
+      recordMap.set(
+        `${record.medicineId.toString()}@${record.plannedTime.getTime()}`,
+        record,
+      );
+    }
+
+    const result: any[] = [];
+
+    // 1. 先把已落库的记录全部纳入（含定时任务生成的实例）
+    //    注意：recordMap 只作为"该实例已落库"的查询表，绝不能在下面删掉，
+    //    否则第 2 步的 has() 会全部落空，已落库实例会被当成虚拟实例再推一遍。
+    for (const record of records) {
+      result.push({
+        ...this.formatMedicine(record.medicine),
+        recordId: record.id.toString(),
+        medicineId: record.medicineId.toString(),
+        plannedTime: record.plannedTime,
+        actualTime: record.actualTime,
+        status: record.status,
+        isTakenToday: record.status === 1,
+      });
+    }
+
+    // 2. 再补齐尚未落库的实例（新加药品当天、定时任务未跑等场景）
+    for (const medicine of medicines) {
+      let reminderTimes: string[] = ['08:00'];
+      try {
+        if (typeof medicine.reminderTimes === 'string') {
+          reminderTimes = JSON.parse(medicine.reminderTimes);
+        } else if (Array.isArray(medicine.reminderTimes)) {
+          reminderTimes = medicine.reminderTimes.filter(
+            (t): t is string => typeof t === 'string',
+          );
+        }
+      } catch { /* use default */ }
+
+      for (const timeStr of reminderTimes) {
+        const [hours, minutes] = timeStr.split(':').map(Number);
+        if (
+          !Number.isInteger(hours) || !Number.isInteger(minutes) ||
+          hours < 0 || hours > 23 || minutes < 0 || minutes > 59
+        ) {
+          continue;
+        }
+
+        const plannedTime = new Date(today);
+        plannedTime.setHours(hours, minutes, 0, 0);
+
+        if (recordMap.has(`${medicine.id.toString()}@${plannedTime.getTime()}`)) {
+          continue;
+        }
+
+        result.push({
+          ...this.formatMedicine(medicine),
+          recordId: null,
+          medicineId: medicine.id.toString(),
+          plannedTime,
+          actualTime: null,
+          status: 0,
+          isTakenToday: false,
+        });
+      }
+    }
+
+    result.sort(
+      (a, b) => new Date(a.plannedTime).getTime() - new Date(b.plannedTime).getTime(),
     );
-
-    return medicines.map((m) => ({
-      ...this.formatMedicine(m),
-      isTakenToday: takenMedicineIds.has(m.id.toString()),
-    }));
+    return result;
   }
 
   /**
    * 定时任务：每天早上8点检查用药提醒
    */
-  @Cron(CronExpression.EVERY_DAY_AT_8AM)
+  // 显式指定时区：容器默认 UTC，不指定会落在北京时间 16:00
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, { timeZone: 'Asia/Shanghai' })
   async checkMedicineReminders() {
     this.logger.log('开始检查用药提醒...');
-    
-    // TODO: 实现用药提醒推送逻辑
-    // 1. 查询所有启用提醒的药品
-    // 2. 检查今日是否已服药
-    // 3. 发送推送通知给用户
-    
+
+    const { start: today } = this.localDayRange();
+
+    // 1. 查询所有启用提醒的药品（未过期）
+    const medicines = await this.prisma.medicine.findMany({
+      where: {
+        status: 1,
+        startDate: { lte: this.calendarDay() },
+        OR: [{ endDate: null }, { endDate: { gte: this.calendarDay() } }],
+      },
+    });
+
+    if (medicines.length === 0) {
+      this.logger.log('无需提醒：无有效期内的药品');
+      return;
+    }
+
+    // 2. 按用户分组
+    const userMedicineMap = new Map<string, typeof medicines>();
+    for (const m of medicines) {
+      const uid = m.userId.toString();
+      if (!userMedicineMap.has(uid)) {
+        userMedicineMap.set(uid, []);
+      }
+      userMedicineMap.get(uid)!.push(m);
+    }
+
+    // 3. 按提醒实例创建今日用药记录；唯一约束保证定时任务重复执行幂等
+    for (const [userId, userMedicines] of userMedicineMap) {
+      let createdCount = 0;
+
+      for (const medicine of userMedicines) {
+        let reminderTimes: string[] = ['08:00'];
+        try {
+          if (typeof medicine.reminderTimes === 'string') {
+            reminderTimes = JSON.parse(medicine.reminderTimes);
+          } else if (Array.isArray(medicine.reminderTimes)) {
+            reminderTimes = medicine.reminderTimes.filter(
+              (t): t is string => typeof t === 'string',
+            );
+          }
+        } catch { /* use default */ }
+
+        for (const timeStr of reminderTimes) {
+          const [hours, minutes] = timeStr.split(':').map(Number);
+          if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+            continue;
+          }
+
+          const plannedTime = new Date(today);
+          plannedTime.setHours(hours, minutes, 0, 0);
+
+          const result = await this.prisma.medicineRecord.createMany({
+            data: {
+              userId: BigInt(userId),
+              medicineId: medicine.id,
+              plannedTime,
+              status: 0,
+            },
+            skipDuplicates: true,
+          });
+          createdCount += result.count;
+        }
+      }
+
+      this.logger.log(`用户 ${userId}: 已创建 ${createdCount} 条今日用药记录`);
+    }
+
     this.logger.log('用药提醒检查完成');
   }
 
@@ -505,20 +721,28 @@ export class HealthService {
   }
 
   private formatMedicine(medicine: any) {
+    let reminderTimes: string[] | undefined;
+    try {
+      if (typeof medicine.reminderTimes === 'string') {
+        reminderTimes = JSON.parse(medicine.reminderTimes);
+      } else if (Array.isArray(medicine.reminderTimes)) {
+        reminderTimes = medicine.reminderTimes;
+      }
+    } catch { /* ignore */ }
+
     return {
       id: medicine.id.toString(),
       userId: medicine.userId.toString(),
       name: medicine.name,
-      specification: medicine.specification,
-      manufacturer: medicine.manufacturer,
       dosage: medicine.dosage,
       frequency: medicine.frequency,
-      timing: medicine.timing,
-      indication: medicine.indication,
-      sideEffects: medicine.sideEffects,
-      stock: medicine.stock,
-      notes: medicine.notes,
-      isReminder: medicine.isReminder,
+      usage: medicine.usage,
+      reminderTimes,
+      startDate: medicine.startDate,
+      endDate: medicine.endDate,
+      note: medicine.note,
+      image: medicine.image,
+      status: medicine.status,
       createdAt: medicine.createdAt,
     };
   }
@@ -528,9 +752,10 @@ export class HealthService {
       id: record.id.toString(),
       userId: record.userId.toString(),
       medicineId: record.medicineId.toString(),
-      takenAt: record.takenAt,
-      isTaken: record.isTaken,
-      notes: record.notes,
+      plannedTime: record.plannedTime,
+      actualTime: record.actualTime,
+      status: record.status,
+      note: record.note,
       createdAt: record.createdAt,
     };
   }

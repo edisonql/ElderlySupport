@@ -47,16 +47,39 @@
         </view>
       </view>
 
-      <!-- 语音 -->
-      <view v-if="form.voiceUrl" class="voice-section">
+      <!-- 语音录入 -->
+      <view v-if="showVoiceInput" class="voice-section">
+        <view class="section-header">
+          <text class="section-title">语音录入</text>
+          <text class="close-btn" @click="closeVoiceInput">×</text>
+        </view>
+        <voice-input
+          @record="handleVoiceRecord"
+          @convert="handleVoiceConvert"
+        />
+      </view>
+
+      <!-- 已有语音 -->
+      <view v-else-if="form.voiceUrl" class="voice-section">
         <view class="voice-item" @click="playVoice">
           <text class="voice-icon">🎤</text>
           <text class="voice-text">{{ isPlaying ? '播放中...' : '点击播放语音' }}</text>
           <text class="voice-duration">{{ form.voiceDuration }}秒</text>
         </view>
-        <view class="voice-remove" @click="removeVoice">
-          <text class="remove-text">删除语音</text>
+        <view class="voice-actions-row">
+          <view class="voice-remove" @click="removeVoice">
+            <text class="remove-text">删除语音</text>
+          </view>
+          <view class="voice-rerecord" @click="openVoiceInput">
+            <text class="rerecord-text">重新录制</text>
+          </view>
         </view>
+      </view>
+
+      <!-- 添加语音按钮 -->
+      <view v-else class="voice-trigger" @click="openVoiceInput">
+        <text class="trigger-icon">🎤</text>
+        <text class="trigger-text">添加语音</text>
       </view>
 
       <!-- 标签 -->
@@ -104,8 +127,13 @@
 <script>
 import api from '@/common/api.js';
 import { chooseImage, showError, showSuccess, showLoading, hideLoading } from '@/common/utils.js';
+import VoiceInput from '@/components/voice-input.vue';
 
 export default {
+  components: {
+    VoiceInput,
+  },
+
   data() {
     return {
       storyId: '',
@@ -126,6 +154,7 @@ export default {
       ],
       isPlaying: false,
       innerAudioContext: null,
+      showVoiceInput: false,
     };
   },
 
@@ -236,6 +265,37 @@ export default {
           }
         },
       });
+    },
+
+    // 打开语音录入
+    openVoiceInput() {
+      this.showVoiceInput = true;
+    },
+
+    // 关闭语音录入
+    closeVoiceInput() {
+      this.showVoiceInput = false;
+    },
+
+    // 处理语音录制
+    handleVoiceRecord(data) {
+      this.form.voiceUrl = data.url;
+      this.form.voiceDuration = data.duration;
+      this.showVoiceInput = false;
+    },
+
+    // 处理语音转文字
+    handleVoiceConvert(data) {
+      // 将识别的文字添加到内容中
+      if (this.form.content) {
+        this.form.content += '\n\n' + data.text;
+      } else {
+        this.form.content = data.text;
+      }
+
+      this.form.voiceUrl = data.voiceUrl;
+      this.form.voiceDuration = data.duration;
+      this.showVoiceInput = false;
     },
 
     // 切换标签
@@ -413,8 +473,27 @@ export default {
 
 .voice-section {
   background: #FFFFFF;
-  padding: 32rpx;
   margin-bottom: 16rpx;
+
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 32rpx 32rpx 0;
+
+    .section-title {
+      font-size: 36rpx;
+      font-weight: 500;
+      color: #333333;
+    }
+
+    .close-btn {
+      font-size: 56rpx;
+      font-weight: 300;
+      color: #999999;
+      line-height: 1;
+    }
+  }
 
   .voice-item {
     display: flex;
@@ -422,7 +501,7 @@ export default {
     padding: 24rpx;
     background: #F7F8FA;
     border-radius: 12rpx;
-    margin-bottom: 16rpx;
+    margin: 32rpx;
 
     .voice-icon {
       font-size: 48rpx;
@@ -441,13 +520,44 @@ export default {
     }
   }
 
-  .voice-remove {
-    text-align: center;
+  .voice-actions-row {
+    display: flex;
+    justify-content: center;
+    gap: 48rpx;
+    padding: 0 32rpx 32rpx;
 
-    .remove-text {
-      font-size: 32rpx;
-      color: #FF6B6B;
+    .voice-remove, .voice-rerecord {
+      text-align: center;
+
+      .remove-text {
+        font-size: 32rpx;
+        color: #FF6B6B;
+      }
+
+      .rerecord-text {
+        font-size: 32rpx;
+        color: #1989FA;
+      }
     }
+  }
+}
+
+.voice-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  padding: 32rpx;
+  background: #FFFFFF;
+  margin-bottom: 16rpx;
+
+  .trigger-icon {
+    font-size: 48rpx;
+  }
+
+  .trigger-text {
+    font-size: 36rpx;
+    color: #666666;
   }
 }
 
@@ -547,7 +657,7 @@ export default {
 
     &.primary {
       color: #FFFFFF;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      background: linear-gradient(135deg, #2D5A4A 0%, #3D7A64 100%);
     }
   }
 }

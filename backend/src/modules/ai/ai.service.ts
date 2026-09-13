@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Conversation, ConversationDocument } from './schemas/conversation.schema';
@@ -107,15 +107,28 @@ export class AiService {
     // 保存对话
     await conversation.save();
 
-    // 如果未订阅，则扣减免费次数并可能更新重置时间
+    // 如果未订阅，则扣减免费次数（原子操作，防止并发超扣）
     if (!isSubscribed) {
-      await this.prismaService.user.update({
-        where: { id: BigInt(userId) },
+      const result = await this.prismaService.user.updateMany({
+        where: {
+          id: BigInt(userId),
+          aiFreeChatCount: { gt: 0 },
+        },
         data: {
-          aiFreeChatCount: freeCount - 1,
-          aiLastResetDate: needReset ? today : undefined,
+          aiFreeChatCount: { decrement: 1 },
+          ...(needReset ? { aiLastResetDate: today } : {}),
         },
       });
+
+      if (result.count === 0) {
+        // 并发导致额度已被扣完，回滚对话
+        conversation.status = 2;
+        await conversation.save();
+        throw new BadRequestException({
+          code: 'ERR_AI_QUOTA_EXCEEDED',
+          message: '爷爷/奶奶，今天我的免费陪伴时间到了，让孩子帮您开通长期陪伴吧~',
+        });
+      }
     }
 
     this.logger.log(`用户 ${userId} 与AI对话: ${conversation._id}`);

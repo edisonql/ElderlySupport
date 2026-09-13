@@ -1,6 +1,9 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const WebSocket = require('ws');
 
 /**
  * 讯飞星火AI服务
@@ -14,12 +17,14 @@ export class SparkService {
   private readonly apiKey: string;
   private readonly apiSecret: string;
   private readonly apiUrl: string;
+  private readonly enableMock: boolean;
 
   constructor(private configService: ConfigService) {
     this.appId = this.configService.get<string>('SPARK_APP_ID') || '';
     this.apiKey = this.configService.get<string>('SPARK_API_KEY') || '';
     this.apiSecret = this.configService.get<string>('SPARK_API_SECRET') || '';
     this.apiUrl = 'wss://spark-api.xf-yun.com/v3.5/chat'; // 星火3.5模型
+    this.enableMock = this.configService.get<string>('ENABLE_MOCK_AI') === 'true';
   }
 
   /**
@@ -29,26 +34,30 @@ export class SparkService {
    */
   async chat(messages: Array<{ role: string; content: string }>): Promise<string> {
     try {
-      // 在开发环境中，返回模拟数据（方便测试）
       const env = this.configService.get<string>('NODE_ENV');
-      if (env === 'development' || !this.appId || !this.apiKey) {
-        this.logger.log('[开发环境] 模拟AI对话');
+      if (this.enableMock && env === 'development') {
+        this.logger.log('[显式模拟模式] AI对话');
         const userMessage = messages[messages.length - 1]?.content || '';
         return this.generateMockResponse(userMessage);
       }
 
-      // 调用讯飞星火API
-      const result = await this.callSparkAPI(messages);
-      
-      if (result) {
-        this.logger.log(`AI对话成功，回复长度: ${result.length}`);
-        return result;
-      } else {
-        throw new Error('AI对话失败');
+      if (!this.appId || !this.apiKey || !this.apiSecret) {
+        throw new ServiceUnavailableException('AI服务未配置');
       }
+
+      const result = await this.callSparkAPI(messages);
+      if (!result) {
+        throw new ServiceUnavailableException('AI服务未返回内容');
+      }
+
+      this.logger.log(`AI对话成功，回复长度: ${result.length}`);
+      return result;
     } catch (error) {
-      this.logger.error(`AI对话异常: ${error.message}`);
-      throw new BadRequestException('AI服务暂时不可用，请稍后重试');
+      this.logger.error(`AI对话异常: ${error instanceof Error ? error.message : String(error)}`);
+      if (error instanceof ServiceUnavailableException) {
+        throw error;
+      }
+      throw new ServiceUnavailableException('AI服务暂时不可用，请稍后重试');
     }
   }
 
@@ -57,15 +66,65 @@ export class SparkService {
    * 实际项目中需要实现WebSocket连接和协议
    */
   private async callSparkAPI(messages: Array<{ role: string; content: string }>): Promise<string> {
-    // TODO: 实现讯飞星火API调用
-    // 1. 生成鉴权URL
-    // 2. 建立WebSocket连接
-    // 3. 发送消息
-    // 4. 接收流式响应
-    // 5. 关闭连接
-    
-    this.logger.warn('讯飞星火API未完全实现，返回模拟数据');
-    return this.generateMockResponse(messages[messages.length - 1]?.content || '');
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const ws = new WebSocket(this.generateAuthUrl());
+      const timeout = setTimeout(() => {
+        ws.close();
+        finish(new ServiceUnavailableException('AI服务请求超时'));
+      }, 30000);
+
+      const finish = (error?: Error, result?: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
+        }
+        error ? reject(error) : resolve(result || '');
+      };
+
+      ws.on('open', () => {
+        ws.send(JSON.stringify({
+          header: { app_id: this.appId, uid: `elderly-${Date.now()}` },
+          parameter: {
+            chat: { domain: 'generalv3.5', temperature: 0.5, max_tokens: 2048 },
+          },
+          payload: {
+            message: {
+              text: messages.map((message) => ({
+                role: message.role === 'assistant' ? 'assistant' : message.role === 'system' ? 'system' : 'user',
+                content: message.content,
+              })),
+            },
+          },
+        }));
+      });
+
+      let result = '';
+      ws.on('message', (data: Buffer) => {
+        try {
+          const response = JSON.parse(data.toString());
+          if (response.header?.code !== 0) {
+            finish(new ServiceUnavailableException(response.header?.message || '讯飞星火请求失败'));
+            return;
+          }
+          const text = response.payload?.choices?.text;
+          if (Array.isArray(text)) {
+            result += text.map((item) => item.content || '').join('');
+          }
+          if (response.payload?.choices?.status === 2 || response.header?.status === 2) {
+            finish(undefined, result);
+          }
+        } catch {
+          finish(new ServiceUnavailableException('AI服务响应解析失败'));
+        }
+      });
+      ws.on('error', () => finish(new ServiceUnavailableException('AI服务连接失败')));
+      ws.on('close', () => {
+        if (!settled) finish(undefined, result);
+      });
+    });
   }
 
   /**

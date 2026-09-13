@@ -2,10 +2,10 @@
  * API 请求封装
  */
 
-// API 基础地址
-const BASE_URL = process.env.NODE_ENV === 'development'
-  ? 'http://192.168.31.106:3001/api/v1'
-  : 'https://api.elderlycare.com/api/v1';
+// API 基础地址（Vite 构建时替换，避免小程序运行时访问全局 process）
+const BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.DEV ? 'http://localhost:3001/api/v1' : 'https://api.elderlycare.com/api/v1');
 
 /**
  * 发起请求
@@ -30,6 +30,7 @@ function request(url, options = {}) {
       method: options.method || 'GET',
       data: options.data,
       header,
+      timeout: 15000,
       success: (res) => {
         if (res.statusCode === 200 || res.statusCode === 201) {
           resolve(res.data);
@@ -141,7 +142,7 @@ export function upload(url, filePath, fileType = 'image') {
       },
       success: (res) => {
         if (res.statusCode === 200) {
-          const data = JSON.parse(res.data);
+          const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
           resolve(data);
         } else {
           reject(new Error('上传失败'));
@@ -212,6 +213,7 @@ export default {
       list: (params) => get('/groups', params),
       detail: (id) => get(`/groups/${id}`),
       join: (id, data) => post(`/groups/${id}/join`, data || {}),
+      members: (id) => get(`/groups/${id}/members`),
       posts: {
         list: (groupId, params) => get(`/groups/${groupId}/posts`, params),
         create: (groupId, data) => post(`/groups/${groupId}/posts`, data),
@@ -225,12 +227,48 @@ export default {
       detail: (id) => get(`/activities/${id}`),
       join: (id) => post(`/activities/${id}/join`),
     },
+    friends: {
+      list: (params) => get('/friends', params),
+      requests: () => get('/friends/requests'),
+      request: (data) => post('/friends/request', data),
+      approve: (id) => post(`/friends/${id}/approve`),
+      reject: (id) => post(`/friends/${id}/reject`),
+      remove: (friendId) => del(`/friends/${friendId}`),
+      messages: (friendId, params) => get(`/friends/${friendId}/messages`, params),
+      send: (friendId, data) => post(`/friends/${friendId}/messages`, data),
+      listUnread: () => get('/friends/unread'),
+      search: (keyword) => get('/friends/search', { keyword }),
+    },
+    moments: {
+      list: (params) => get('/moments', params),
+      mine: (params) => get('/moments/mine', params),
+      create: (data) => post('/moments', data),
+      like: (id) => post(`/moments/${id}/like`),
+      unlike: (id) => del(`/moments/${id}/like`),
+      comments: (id, params) => get(`/moments/${id}/comments`, params),
+      addComment: (id, data) => post(`/moments/${id}/comments`, data),
+    },
+  },
+
+  // 用户
+  user: {
+    profile: () => get('/user/profile'),
+    updateProfile: (data) => put('/user/profile', data),
+    settings: (data) => put('/user/settings', data),
+    family: () => get('/user/family'),
+    addFamily: (data) => post('/user/family', data),
+    updateFamily: (id, data) => put(`/user/family/${id}`, data),
+    removeFamily: (id) => del(`/user/family/${id}`),
   },
 
   // 订单与服务
   order: {
     services: (params) => get('/order/services', params),
     buyService: (data) => post('/order/buy-service', data),
+    confirmPayment: (data) => post('/order/payment/confirm', data),
+    list: (params) => get('/order/list', params),
+    detail: (id) => get(`/order/${id}`),
+    cancel: (id, data) => post(`/order/${id}/cancel`, data || {}),
   },
 
   // 文件上传
@@ -240,6 +278,7 @@ export default {
     audio: (filePath) => upload('/upload/audio', filePath, 'audio'),
     video: (filePath) => upload('/upload/video', filePath, 'video'),
     token: (fileType) => post('/upload/token', { fileType }),
+    remove: (url) => del(`/upload/file?url=${encodeURIComponent(url)}`),
   },
 };
 

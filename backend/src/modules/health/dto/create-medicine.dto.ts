@@ -1,5 +1,8 @@
-import { IsNotEmpty, IsString, IsOptional, IsNumber, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsArray, IsDateString, MaxLength } from 'class-validator';
 
+/**
+ * 添加药品 DTO，字段与 Prisma Medicine 模型保持一致。
+ */
 export class CreateMedicineDto {
   @IsNotEmpty({ message: '药品名称不能为空' })
   @IsString()
@@ -8,44 +11,38 @@ export class CreateMedicineDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(200)
-  specification?: string; // 规格
+  @MaxLength(50)
+  dosage?: string; // 用量，如 "每次1片"
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  frequency?: string; // 服药频率，如 "每日3次"
 
   @IsOptional()
   @IsString()
   @MaxLength(100)
-  manufacturer?: string; // 生产厂家
-
-  @IsNotEmpty({ message: '用法用量不能为空' })
-  @IsString()
-  @MaxLength(200)
-  dosage: string;
-
-  @IsNotEmpty({ message: '服药频率不能为空' })
-  @IsString()
-  @MaxLength(100)
-  frequency: string; // 如: "每日3次"
+  usage?: string; // 用法，如 "饭后服用"
 
   @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  timing?: string; // 服药时间: 如 "饭前/饭后"
+  @IsArray()
+  @IsString({ each: true })
+  reminderTimes?: string[]; // 提醒时间，如 ["08:00", "20:00"]
 
   @IsOptional()
-  @IsString()
-  indication?: string; // 适应症
+  @IsDateString()
+  startDate?: string; // 开始日期 YYYY-MM-DD
 
   @IsOptional()
-  @IsString()
-  sideEffects?: string; // 副作用
-
-  @IsOptional()
-  @IsNumber()
-  stock?: number; // 库存数量
+  @IsDateString()
+  endDate?: string; // 结束日期 YYYY-MM-DD
 
   @IsOptional()
   @IsString()
   @MaxLength(500)
-  notes?: string; // 备注
-}
+  image?: string; // 药品图片 URL
 
+  @IsOptional()
+  @IsString()
+  note?: string; // 备注
+}

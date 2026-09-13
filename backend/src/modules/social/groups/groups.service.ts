@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { QueryGroupDto } from './dto/query-group.dto';
@@ -328,5 +329,160 @@ export class GroupsService {
       status: memberStatus,
       message: needApprove ? '申请已提交，等待审核' : '加入成功',
     };
+  }
+
+  /**
+   * 获取待审核的加入申请列表（组长/管理员）
+   */
+  async getJoinRequests(groupId: string, userId: string) {
+    const gid = BigInt(groupId);
+    const uid = BigInt(userId);
+
+    const group = await this.prisma.group.findFirst({
+      where: { id: gid, status: 1 },
+    });
+
+    if (!group) {
+      throw new NotFoundException('小组不存在');
+    }
+
+    await this.assertManager(gid, uid);
+
+    const requests = await this.prisma.groupMember.findMany({
+      where: { groupId: gid, status: 0 },
+      include: {
+        user: {
+          select: { id: true, nickname: true, avatar: true, phone: true },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return requests.map((r) => ({
+      id: r.id.toString(),
+      userId: r.userId.toString(),
+      nickname: r.user.nickname,
+      avatar: r.user.avatar,
+      phone: r.user.phone,
+      applyReason: r.applyReason,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  /**
+   * 通过用户的加入申请
+   */
+  async approveJoinRequest(groupId: string, memberUserId: string, userId: string) {
+    const gid = BigInt(groupId);
+    const uid = BigInt(userId);
+    const targetUid = BigInt(memberUserId);
+
+    const group = await this.prisma.group.findFirst({
+      where: { id: gid, status: 1 },
+    });
+
+    if (!group) {
+      throw new NotFoundException('小组不存在');
+    }
+
+    await this.assertManager(gid, uid);
+
+    const member = await this.prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId: gid, userId: targetUid } },
+    });
+
+    if (!member || member.status !== 0) {
+      throw new BadRequestException('没有待审核的申请');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.groupMember.update({
+        where: { id: member.id },
+        data: { status: 1, joinedAt: new Date() },
+      }),
+      this.prisma.group.update({
+        where: { id: gid },
+        data: { memberCount: { increment: 1 } },
+      }),
+    ]);
+
+    return { message: '已通过申请' };
+  }
+
+  /**
+   * 拒绝用户的加入申请
+   */
+  async rejectJoinRequest(groupId: string, memberUserId: string, userId: string) {
+    const gid = BigInt(groupId);
+    const uid = BigInt(userId);
+    const targetUid = BigInt(memberUserId);
+
+    const group = await this.prisma.group.findFirst({
+      where: { id: gid, status: 1 },
+    });
+
+    if (!group) {
+      throw new NotFoundException('小组不存在');
+    }
+
+    await this.assertManager(gid, uid);
+
+    const member = await this.prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId: gid, userId: targetUid } },
+    });
+
+    if (!member || member.status !== 0) {
+      throw new BadRequestException('没有待审核的申请');
+    }
+
+    await this.prisma.groupMember.update({
+      where: { id: member.id },
+      data: { status: 2 },
+    });
+
+    return { message: '已拒绝申请' };
+  }
+
+  /**
+   * 获取小组成员列表
+   */
+  async getMembers(id: string) {
+    const groupId = BigInt(id);
+
+    const members = await this.prisma.groupMember.findMany({
+      where: { groupId, status: 1 },
+      include: {
+        user: {
+          select: { id: true, nickname: true, avatar: true },
+        },
+      },
+      orderBy: [{ role: 'desc' }, { joinedAt: 'asc' }],
+    });
+
+    return members.map((m) => ({
+      id: m.id.toString(),
+      userId: m.userId.toString(),
+      nickname: m.user.nickname,
+      avatar: m.user.avatar,
+      role: m.role,
+      roleLabel: m.role === 3 ? '组长' : m.role === 2 ? '管理员' : '普通成员',
+      joinedAt: m.joinedAt,
+    }));
+  }
+
+  /**
+   * 校验当前用户是否为小组组长或管理员
+   */
+  private async assertManager(groupId: bigint, userId: bigint) {
+    const member = await this.prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId, userId } },
+    });
+
+    const group = await this.prisma.group.findUnique({ where: { id: groupId } });
+    const isCreator = group && group.creatorId === userId;
+
+    if (!isCreator && (!member || member.role < 2 || member.status !== 1)) {
+      throw new ForbiddenException('无权限执行此操作');
+    }
   }
 }

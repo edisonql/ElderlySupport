@@ -74,6 +74,13 @@ model User {
   payments             Payment[]
   reviews              Review[]
   activityParticipants ActivityParticipant[]
+  friendRequests       UserFriend[]          @relation("FriendOwner")
+  friendAccepts        UserFriend[]          @relation("FriendTarget")
+  sentMessages         PrivateMessage[]      @relation("MessageSender")
+  receivedMessages     PrivateMessage[]      @relation("MessageReceiver")
+  sentMoments          Moment[]
+  momentLikes          MomentLike[]
+  momentComments       MomentComment[]
 
   @@index([phone])
   @@index([status])
@@ -206,6 +213,7 @@ model MedicineRecord {
   medicine Medicine @relation(fields: [medicineId], references: [id])
   user     User     @relation(fields: [userId], references: [id])
 
+  @@unique([userId, medicineId, plannedTime])
   @@index([userId, plannedTime])
   @@index([status])
   @@index([medicineId])
@@ -450,4 +458,101 @@ model Review {
   @@index([rating])
   @@index([createdAt])
   @@map("reviews")
+}
+
+// ==================== 好友/私信/动态模块 ====================
+
+model UserFriend {
+  id       BigInt @id @default(autoincrement())
+  userId   BigInt // 发起方
+  friendId BigInt // 接收方
+
+  status Int @default(0) @db.SmallInt // 0待确认,1已添加,2已拒绝,3已删除
+
+  applyMessage String?   @db.Text
+  readAt       DateTime? // 申请已读标记
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user   User @relation("FriendOwner", fields: [userId], references: [id])
+  friend User @relation("FriendTarget", fields: [friendId], references: [id])
+
+  @@unique([userId, friendId])
+  @@index([userId, status])
+  @@index([friendId, status])
+  @@map("user_friends")
+}
+
+model PrivateMessage {
+  id          BigInt @id @default(autoincrement())
+  senderId    BigInt
+  receiverId  BigInt
+  content     String @db.Text
+  messageType Int    @default(0) @db.SmallInt // 0文本,1图片,2语音
+  status      Int    @default(0) @db.SmallInt // 0未读,1已读
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sender   User @relation("MessageSender", fields: [senderId], references: [id])
+  receiver User @relation("MessageReceiver", fields: [receiverId], references: [id])
+
+  @@index([senderId, receiverId])
+  @@index([receiverId, status])
+  @@map("private_messages")
+}
+
+model Moment {
+  id      BigInt @id @default(autoincrement())
+  userId  BigInt
+  content String @db.Text
+  images  Json? // JSONB数组（图片URL列表）
+
+  likeCount    Int @default(0)
+  commentCount Int @default(0)
+  status       Int @default(1) @db.SmallInt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User            @relation(fields: [userId], references: [id])
+  likes    MomentLike[]
+  comments MomentComment[]
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("moments")
+}
+
+model MomentLike {
+  id       BigInt @id @default(autoincrement())
+  userId   BigInt
+  momentId BigInt
+
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id])
+  moment Moment @relation(fields: [momentId], references: [id])
+
+  @@unique([userId, momentId])
+  @@index([momentId])
+  @@map("moment_likes")
+}
+
+model MomentComment {
+  id       BigInt  @id @default(autoincrement())
+  momentId BigInt
+  userId   BigInt
+  content  String  @db.Text
+  parentId BigInt?
+
+  status    Int      @default(1) @db.SmallInt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id])
+  moment Moment @relation(fields: [momentId], references: [id])
+
+  @@index([momentId, status])
+  @@map("moment_comments")
 }

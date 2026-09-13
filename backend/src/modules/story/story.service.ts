@@ -8,6 +8,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Story, StoryDocument } from './schemas/story.schema';
 import { Comment, CommentDocument } from './schemas/comment.schema';
+import { Like, LikeDocument } from './schemas/like.schema';
 import { CreateStoryDto } from './dto/create-story.dto';
 import { UpdateStoryDto } from './dto/update-story.dto';
 import { QueryStoryDto } from './dto/query-story.dto';
@@ -26,6 +27,7 @@ export class StoryService {
   constructor(
     @InjectModel(Story.name) private storyModel: Model<StoryDocument>,
     @InjectModel(Comment.name) private commentModel: Model<CommentDocument>,
+    @InjectModel(Like.name) private likeModel: Model<LikeDocument>,
     private prisma: PrismaService,
   ) {}
 
@@ -151,8 +153,22 @@ export class StoryService {
       throw new ForbiddenException('无权访问此故事');
     }
 
+    // privacy === 2（仅家人可见）：未登录一律拒绝，登录用户须为家人
     if (story.privacy === 2 && story.userId !== userId) {
-      // TODO: 检查是否是家人关系
+      if (!userId) {
+        throw new ForbiddenException('无权访问此故事');
+      }
+      // 检查是否是家人关系
+      const family = await this.prisma.userFamily.findFirst({
+        where: {
+          elderId: BigInt(story.userId),
+          familyId: BigInt(userId),
+          status: 1,
+        },
+      });
+      if (!family) {
+        throw new ForbiddenException('无权访问此故事');
+      }
     }
 
     // 增加浏览次数
@@ -198,7 +214,13 @@ export class StoryService {
       throw new ForbiddenException('无权修改此故事');
     }
 
-    Object.assign(story, dto);
+    const allowedFields: (keyof UpdateStoryDto)[] = ['title', 'content', 'images', 'audioUrl', 'videoUrl', 'tags', 'privacy'];
+    for (const key of allowedFields) {
+      const value = dto[key];
+      if (value !== undefined) {
+        (story as any)[key] = value;
+      }
+    }
     const updatedStory = await story.save();
 
     this.logger.log(`用户 ${userId} 更新了故事: ${id}`);
@@ -236,7 +258,7 @@ export class StoryService {
   }
 
   /**
-   * 点赞故事
+   * 点赞/取消点赞故事 (toggle)
    */
   async like(id: string, userId: string) {
     const story = await this.storyModel.findById(id).exec();
@@ -245,13 +267,46 @@ export class StoryService {
       throw new NotFoundException('故事不存在');
     }
 
-    await this.storyModel.findByIdAndUpdate(id, {
-      $inc: { likeCount: 1 },
+    const existingLike = await this.likeModel.findOne({
+      userId,
+      targetId: id,
+      targetType: 'story',
     });
 
-    this.logger.log(`用户 ${userId} 点赞了故事: ${id}`);
-
-    return { message: '点赞成功' };
+    if (existingLike) {
+      if (existingLike.status === 1) {
+        // 已点赞，取消点赞
+        existingLike.status = 0;
+        await existingLike.save();
+        await this.storyModel.findByIdAndUpdate(id, {
+          $inc: { likeCount: -1 },
+        });
+        this.logger.log(`用户 ${userId} 取消了点赞故事: ${id}`);
+        return { message: '取消点赞成功', liked: false };
+      } else {
+        // 重新点赞
+        existingLike.status = 1;
+        await existingLike.save();
+        await this.storyModel.findByIdAndUpdate(id, {
+          $inc: { likeCount: 1 },
+        });
+        this.logger.log(`用户 ${userId} 点赞了故事: ${id}`);
+        return { message: '点赞成功', liked: true };
+      }
+    } else {
+      // 首次点赞
+      await this.likeModel.create({
+        userId,
+        targetId: id,
+        targetType: 'story',
+        status: 1,
+      });
+      await this.storyModel.findByIdAndUpdate(id, {
+        $inc: { likeCount: 1 },
+      });
+      this.logger.log(`用户 ${userId} 点赞了故事: ${id}`);
+      return { message: '点赞成功', liked: true };
+    }
   }
 
   /**
@@ -391,7 +446,7 @@ export class StoryService {
   }
 
   /**
-   * 点赞评论
+   * 点赞/取消点赞评论 (toggle)
    */
   async likeComment(storyId: string, commentId: string, userId: string) {
     // 检查故事是否存在
@@ -406,13 +461,46 @@ export class StoryService {
       throw new NotFoundException('评论不存在');
     }
 
-    await this.commentModel.findByIdAndUpdate(commentId, {
-      $inc: { likeCount: 1 },
+    const existingLike = await this.likeModel.findOne({
+      userId,
+      targetId: commentId,
+      targetType: 'comment',
     });
 
-    this.logger.log(`用户 ${userId} 点赞了评论: ${commentId}`);
-
-    return { message: '点赞成功' };
+    if (existingLike) {
+      if (existingLike.status === 1) {
+        // 已点赞，取消点赞
+        existingLike.status = 0;
+        await existingLike.save();
+        await this.commentModel.findByIdAndUpdate(commentId, {
+          $inc: { likeCount: -1 },
+        });
+        this.logger.log(`用户 ${userId} 取消了点赞评论: ${commentId}`);
+        return { message: '取消点赞成功', liked: false };
+      } else {
+        // 重新点赞
+        existingLike.status = 1;
+        await existingLike.save();
+        await this.commentModel.findByIdAndUpdate(commentId, {
+          $inc: { likeCount: 1 },
+        });
+        this.logger.log(`用户 ${userId} 点赞了评论: ${commentId}`);
+        return { message: '点赞成功', liked: true };
+      }
+    } else {
+      // 首次点赞
+      await this.likeModel.create({
+        userId,
+        targetId: commentId,
+        targetType: 'comment',
+        status: 1,
+      });
+      await this.commentModel.findByIdAndUpdate(commentId, {
+        $inc: { likeCount: 1 },
+      });
+      this.logger.log(`用户 ${userId} 点赞了评论: ${commentId}`);
+      return { message: '点赞成功', liked: true };
+    }
   }
 
   /**

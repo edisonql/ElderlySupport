@@ -15,9 +15,6 @@ onHide(() => {
 </script>
 
 <style lang="scss">
-/* 暂时注释掉 uview-plus 样式，避免 Sass 变量错误 */
-/* @import 'uview-plus/index.scss'; */
-
 /* 全局样式 */
 page {
   background-color: #F5F5F5;

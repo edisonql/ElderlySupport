@@ -106,8 +106,7 @@ export default {
       
     return {
       title,
-      path: '/pages/index/index',
-      imageUrl: '/static/share-bg.jpg'
+      path: '/pages/index/index'
     };
   },
 
@@ -118,8 +117,8 @@ export default {
         const res = await api.order.services({ category: 'ai_companion' });
         this.services = res.data.list || [];
         if (this.services.length > 0) {
-          // 默认选中性价比最高的一个（比如最后一个全年的，或者中间的）
-          this.selectedId = this.services[this.services.length - 1].id;
+          // 默认选中第一个（最便宜的），对老年人最友好
+          this.selectedId = this.services[0].id;
         }
       } catch (error) {
         showError('获取服务列表失败');
@@ -142,16 +141,19 @@ export default {
         });
         
         uni.hideLoading();
-        uni.showToast({
-          title: '开通成功！',
-          icon: 'success',
-          duration: 2000
+        if (!res || res.status !== 0 || !res.orderNo) {
+          throw new Error('订单创建失败');
+        }
+
+        uni.showModal({
+          title: '订单已创建',
+          content: `应付 ¥${res.amount}，支付服务尚未配置，暂不能完成支付。`,
+          showCancel: false,
+          confirmText: '知道了',
+          success: () => {
+            uni.navigateBack({ fallback: true });
+          },
         });
-        
-        // 延迟返回聊天页
-        setTimeout(() => {
-          uni.navigateBack();
-        }, 2000);
         
       } catch (error) {
         uni.hideLoading();

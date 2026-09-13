@@ -120,9 +120,27 @@ export class StoryController {
     @Param('id') id: string,
     @CurrentUser() user: UserPayload,
   ) {
-    await this.storyService.like(id, user.userId);
+    const result = await this.storyService.like(id, user.userId);
     return {
-      message: '点赞成功',
+      message: result.message,
+      data: { liked: result.liked },
+    };
+  }
+
+  /**
+   * 取消点赞故事
+   * DELETE /api/v1/stories/:id/like
+   */
+  @Delete(':id/like')
+  @HttpCode(HttpStatus.OK)
+  async unlike(
+    @Param('id') id: string,
+    @CurrentUser() user: UserPayload,
+  ) {
+    const result = await this.storyService.like(id, user.userId);
+    return {
+      message: result.message,
+      data: { liked: result.liked },
     };
   }
 
@@ -172,9 +190,10 @@ export class StoryController {
     @Param('commentId') commentId: string,
     @CurrentUser() user: UserPayload,
   ) {
-    await this.storyService.likeComment(id, commentId, user.userId);
+    const result = await this.storyService.likeComment(id, commentId, user.userId);
     return {
-      message: '点赞成功',
+      message: result.message,
+      data: { liked: result.liked },
     };
   }
 

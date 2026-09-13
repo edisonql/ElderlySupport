@@ -168,6 +168,20 @@ export class GroupsController {
   }
 
   /**
+   * 获取小组成员列表
+   * GET /api/v1/groups/:id/members
+   */
+  @Public()
+  @Get(':id/members')
+  async getMembers(@Param('id') id: string) {
+    const result = await this.groupsService.getMembers(id);
+    return {
+      message: '获取成功',
+      data: result,
+    };
+  }
+
+  /**
    * 加入小组
    * POST /api/v1/groups/:id/join
    */
@@ -182,6 +196,56 @@ export class GroupsController {
     return {
       message: result.message,
       data: { status: result.status },
+    };
+  }
+
+  /**
+   * 获取待审核的加入申请列表
+   * GET /api/v1/groups/:id/requests
+   */
+  @Get(':id/requests')
+  async getJoinRequests(
+    @Param('id') id: string,
+    @CurrentUser() user: UserPayload,
+  ) {
+    const result = await this.groupsService.getJoinRequests(id, user.userId);
+    return {
+      message: '获取成功',
+      data: result,
+    };
+  }
+
+  /**
+   * 通过用户的加入申请
+   * POST /api/v1/groups/:id/requests/:memberUserId/approve
+   */
+  @Post(':id/requests/:memberUserId/approve')
+  @HttpCode(HttpStatus.OK)
+  async approveJoinRequest(
+    @Param('id') id: string,
+    @Param('memberUserId') memberUserId: string,
+    @CurrentUser() user: UserPayload,
+  ) {
+    const result = await this.groupsService.approveJoinRequest(id, memberUserId, user.userId);
+    return {
+      message: result.message,
+    };
+  }
+
+  /**
+   * 拒绝用户的加入申请
+   * POST /api/v1/groups/:id/requests/:memberUserId/reject
+   */
+  @Post(':id/requests/:memberUserId/reject')
+  @HttpCode(HttpStatus.OK)
+  async rejectJoinRequest(
+    @Param('id') id: string,
+    @Param('memberUserId') memberUserId: string,
+    @CurrentUser() user: UserPayload,
+  ) {
+    const result = await this.groupsService.rejectJoinRequest(id, memberUserId, user.userId);
+    return {
+      message: result.message,
     };
   }
 }

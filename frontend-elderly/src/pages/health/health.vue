@@ -2,6 +2,8 @@
   <view class="health-page">
     <!-- 顶部卡片 -->
     <view class="header-card">
+      <image class="header-bg" src="/static/header-elderly.jpg" mode="aspectFill"></image>
+      <view class="header-overlay"></view>
       <view class="header-content">
         <view class="header-text">
           <text class="header-title">健康管理</text>
@@ -33,6 +35,12 @@
           <text class="icon-emoji">💗</text>
         </view>
         <text class="action-text">测心率</text>
+      </view>
+      <view class="action-item touchable" @click="showRecordModal(4)">
+        <view class="action-icon temp-icon">
+          <text class="icon-emoji">🌡️</text>
+        </view>
+        <text class="action-text">测体温</text>
       </view>
       <view class="action-item touchable" @click="goToMedicines">
         <view class="action-icon med-icon">
@@ -189,6 +197,21 @@
             </view>
           </template>
 
+          <template v-else-if="currentType === 4">
+            <view class="input-row">
+              <text class="input-label">体温</text>
+              <view class="input-field-group">
+                <input
+                  class="modal-input"
+                  type="digit"
+                  v-model="recordForm.temperature"
+                  placeholder="请输入"
+                />
+                <text class="input-unit">°C</text>
+              </view>
+            </view>
+          </template>
+
           <template v-else-if="currentType === 5">
             <view class="input-row">
               <text class="input-label">体重</text>
@@ -238,6 +261,7 @@ export default {
         diastolic: '',
         bloodSugar: '',
         heartRate: '',
+        temperature: '',
         weight: '',
       },
     };
@@ -292,8 +316,9 @@ export default {
       try {
         await optimisticUpdate(
           () => api.health.medicineRecords.create({
-            medicineId: item.id,
-            takenAt: new Date().toISOString(),
+            medicineId: Number(item.medicineId),
+            plannedTime: item.plannedTime,
+            actualTime: newStatus ? new Date().toISOString() : null,
             status: newStatus ? 1 : 0,
           }),
           {
@@ -329,6 +354,7 @@ export default {
         diastolic: '',
         bloodSugar: '',
         heartRate: '',
+        temperature: '',
         weight: '',
       };
       this.showModal = true;
@@ -364,6 +390,12 @@ export default {
             return;
           }
           data.heartRate = Number(this.recordForm.heartRate);
+        } else if (this.currentType === 4) {
+          if (!this.recordForm.temperature) {
+            showError('请填写体温');
+            return;
+          }
+          data.temperature = Number(this.recordForm.temperature);
         } else if (this.currentType === 5) {
           if (!this.recordForm.weight) {
             showError('请填写体重');
@@ -461,11 +493,11 @@ export default {
     },
 
     goToMedicines() {
-      uni.showToast({ title: '用药管理模块开发中，敬请期待', icon: 'none' });
+      uni.navigateTo({ url: '/pages/health/medicine' });
     },
 
     goToRecords() {
-      uni.showToast({ title: '健康记录详情开发中，敬请期待', icon: 'none' });
+      uni.navigateTo({ url: '/pages/health/records' });
     },
   },
 };
@@ -495,10 +527,29 @@ $bg-soft: #F0E8DE;
 
 // 头部卡片
 .header-card {
-  background: linear-gradient(145deg, $primary 0%, $primary-light 100%);
+  background: $primary;
   padding: 60rpx 40rpx 52rpx;
   position: relative;
   overflow: hidden;
+
+  .header-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  .header-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(rgba(45, 90, 74, 0.25), rgba(61, 122, 100, 0.3));
+    z-index: 1;
+  }
 
   .header-content {
     display: flex;
@@ -574,6 +625,7 @@ $bg-soft: #F0E8DE;
       &.bp-icon { background: linear-gradient(135deg, #E3F2FD 0%, #BBDEFB 100%); }
       &.sugar-icon { background: linear-gradient(135deg, #FFF3E0 0%, #FFE0B2 100%); }
       &.hr-icon { background: linear-gradient(135deg, #FCE4EC 0%, #F8BBD9 100%); }
+      &.temp-icon { background: linear-gradient(135deg, #FFE0F0 0%, #FFB8D0 100%); }
       &.med-icon { background: linear-gradient(135deg, #E8F5E9 0%, #C8E6C9 100%); }
     }
 
@@ -734,6 +786,7 @@ $bg-soft: #F0E8DE;
       &.bp-record { background: rgba(91, 143, 185, 0.12); }
       &.sugar-record { background: rgba(224, 123, 57, 0.12); }
       &.hr-record { background: rgba(214, 69, 69, 0.1); }
+      &.temp-record { background: rgba(255, 150, 100, 0.15); }
       &.weight-record { background: rgba(82, 183, 136, 0.12); }
     }
 

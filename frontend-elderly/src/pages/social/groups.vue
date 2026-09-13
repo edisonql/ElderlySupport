@@ -2,10 +2,13 @@
   <view class="groups-page">
     <!-- 搜索栏 -->
     <view class="search-bar">
-      <view class="search-input" @click="handleSearch">
-        <text class="search-icon">🔍</text>
-        <text class="search-placeholder">搜索小组</text>
-      </view>
+      <input
+        class="search-input"
+        v-model="keyword"
+        placeholder="搜索小组"
+        confirm-type="search"
+        @confirm="handleSearch"
+      />
     </view>
 
     <!-- Tab 切换 -->
@@ -38,7 +41,7 @@
       >
         <image
           class="group-cover"
-          :src="group.coverImage || 'https://picsum.photos/200/200?random=group'"
+          :src="group.coverImage || ''"
           mode="aspectFill"
         ></image>
         <view class="group-info">
@@ -185,10 +188,10 @@ export default {
     },
 
     handleSearch() {
-      uni.showToast({
-        title: '搜索功能开发中',
-        icon: 'none',
-      });
+      this.page = 1;
+      this.groups = [];
+      this.hasMore = true;
+      this.loadGroups();
     },
 
     goToDetail(id) {
@@ -248,22 +251,19 @@ export default {
   background: #FFFFFF;
 
   .search-input {
-    display: flex;
-    align-items: center;
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
     height: 72rpx;
     padding: 0 24rpx;
     background: #F5F5F5;
     border-radius: 36rpx;
+    font-size: 28rpx;
+    color: #333333;
+  }
 
-    .search-icon {
-      font-size: 32rpx;
-      margin-right: 16rpx;
-    }
-
-    .search-placeholder {
-      font-size: 28rpx;
-      color: #999999;
-    }
+  .search-input::placeholder {
+    color: #999999;
   }
 }
 
@@ -281,9 +281,9 @@ export default {
     color: #666666;
 
     &.active {
-      color: #2D7FF9;
+      color: #2D5A4A;
       font-weight: 600;
-      border-bottom: 4rpx solid #2D7FF9;
+      border-bottom: 4rpx solid #2D5A4A;
       margin-bottom: -1rpx;
     }
   }
@@ -353,7 +353,7 @@ export default {
 
       .tag {
         font-size: 22rpx;
-        color: #2D7FF9;
+        color: #2D5A4A;
         background: #E8F3FF;
         padding: 4rpx 12rpx;
         border-radius: 8rpx;
@@ -368,7 +368,7 @@ export default {
         padding: 12rpx 32rpx;
         font-size: 26rpx;
         color: #FFFFFF;
-        background: #2D7FF9;
+        background: #2D5A4A;
         border-radius: 32rpx;
 
         &.joined {

@@ -5,7 +5,8 @@ import * as qiniu from 'qiniu';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-
+// @ts-ignore - ali-oss 类型在部分版本中不完整
+import OSS from 'ali-oss';
 /**
  * 文件上传服务
  * 集成七牛云对象存储服务
@@ -18,12 +19,36 @@ export class UploadService {
   private readonly bucket: string;
   private readonly domain: string;
   private readonly mac: qiniu.auth.digest.Mac;
+  private readonly storageProvider: string;
+  private readonly ossClient: any;
+  private readonly ossPublicDomain: string;
+  private readonly serverUrl: string;
 
   constructor(private configService: ConfigService) {
     this.accessKey = this.configService.get<string>('QINIU_ACCESS_KEY') || '';
     this.secretKey = this.configService.get<string>('QINIU_SECRET_KEY') || '';
     this.bucket = this.configService.get<string>('QINIU_BUCKET') || 'elderlycare';
     this.domain = this.configService.get<string>('QINIU_DOMAIN') || '';
+    this.storageProvider = this.configService.get<string>('STORAGE_PROVIDER') || 'local';
+    this.ossPublicDomain = this.configService.get<string>('OSS_PUBLIC_DOMAIN') || '';
+    this.serverUrl = this.configService.get<string>('SERVER_URL') || 'http://localhost:3000';
+
+    if (this.storageProvider === 'oss') {
+      const region = this.configService.get<string>('OSS_REGION') || '';
+      const bucket = this.configService.get<string>('OSS_BUCKET') || '';
+      const accessKeyId = this.configService.get<string>('OSS_ACCESS_KEY_ID') || '';
+      const accessKeySecret = this.configService.get<string>('OSS_ACCESS_KEY_SECRET') || '';
+      if (region && bucket && accessKeyId && accessKeySecret) {
+        this.ossClient = new OSS({
+          region,
+          bucket,
+          accessKeyId,
+          accessKeySecret,
+          endpoint: this.configService.get<string>('OSS_ENDPOINT') || undefined,
+          secure: true,
+        });
+      }
+    }
 
     if (this.accessKey && this.secretKey) {
       this.mac = new qiniu.auth.digest.Mac(this.accessKey, this.secretKey);
@@ -40,18 +65,29 @@ export class UploadService {
     key: string;
     domain: string;
   }> {
-    // 开发环境返回模拟数据
     const env = this.configService.get<string>('NODE_ENV');
-    if (env === 'development' || !this.accessKey) {
+    if (this.storageProvider === 'local' || (env === 'development' && this.storageProvider !== 'oss' && this.storageProvider !== 'qiniu')) {
       const mockKey = this.generateFileKey(fileType);
-      this.logger.log('[开发环境] 返回模拟上传凭证');
+      this.logger.log('[本地存储] 不需要云端上传凭证');
       return {
-        token: 'mock_upload_token',
+        token: '',
         key: mockKey,
-        domain: 'https://mock.cdn.example.com',
+        domain: this.serverUrl,
       };
     }
 
+    if (this.storageProvider === 'oss') {
+      if (!this.ossClient || !this.ossPublicDomain) {
+        throw new BadRequestException('OSS存储未配置');
+      }
+      const key = this.generateFileKey(fileType);
+      const token = this.ossClient.signatureUrl(key, { expires: 3600, method: 'PUT' });
+      return { token, key, domain: this.ossPublicDomain };
+    }
+
+    if (!this.mac || !this.accessKey) {
+      throw new BadRequestException('七牛云存储未配置');
+    }
     try {
       const key = this.generateFileKey(fileType);
       const options = {
@@ -90,12 +126,28 @@ export class UploadService {
     filename: string,
     fileType: 'image' | 'audio' | 'video',
   ): Promise<string> {
-    // 开发环境保存到本地文件系统
     const env = this.configService.get<string>('NODE_ENV');
-    if (env === 'development' || !this.accessKey) {
+    if (this.storageProvider === 'local' || (env === 'development' && this.storageProvider !== 'oss' && this.storageProvider !== 'qiniu')) {
       return await this.saveToLocal(file, filename, fileType);
     }
 
+    if (this.storageProvider === 'oss') {
+      if (!this.ossClient || !this.ossPublicDomain) {
+        throw new BadRequestException('OSS存储未配置');
+      }
+      try {
+        const key = this.generateFileKey(fileType, filename);
+        await this.ossClient.put(key, file);
+        return `${this.ossPublicDomain.replace(/\/$/, '')}/${key}`;
+      } catch (error) {
+        this.logger.error(`OSS文件上传失败: ${error instanceof Error ? error.message : String(error)}`);
+        throw new BadRequestException('文件上传失败');
+      }
+    }
+
+    if (!this.mac || !this.accessKey) {
+      throw new BadRequestException('七牛云存储未配置');
+    }
     try {
       const key = this.generateFileKey(fileType, filename);
       const uploadToken = await this.getUploadToken(fileType);
@@ -138,13 +190,24 @@ export class UploadService {
   }
 
   /**
-   * 验证文件类型
+   * 验证文件类型（精确匹配，防止伪造后缀绕过）
    */
   validateFileType(
     mimetype: string,
     allowedTypes: string[],
   ): boolean {
-    return allowedTypes.some((type) => mimetype.includes(type));
+    // 去除参数（如 charset）并转小写
+    const normalized = (mimetype || '').split(';')[0].trim().toLowerCase();
+    // 常见别名归一化（浏览器/客户端传值差异）
+    const aliases: Record<string, string> = {
+      'image/jpg': 'image/jpeg',
+      'audio/mp3': 'audio/mpeg',
+      'audio/m4a': 'audio/mp4',
+      'audio/x-m4a': 'audio/mp4',
+      'audio/x-wav': 'audio/wav',
+    };
+    const type = aliases[normalized] || normalized;
+    return allowedTypes.includes(type);
   }
 
   /**
@@ -172,30 +235,60 @@ export class UploadService {
    * 删除文件（可选功能）
    */
   async deleteFile(fileUrl: string): Promise<boolean> {
-    if (!this.accessKey) {
-      this.logger.warn('[开发环境] 跳过文件删除');
-      return true;
+    const url = new URL(fileUrl);
+    const pathname = decodeURIComponent(url.pathname);
+
+    if (this.storageProvider === 'local') {
+      const prefix = new URL(`${this.serverUrl}/uploads/`);
+      if (url.origin !== prefix.origin || !pathname.startsWith('/uploads/')) {
+        throw new BadRequestException('文件地址不属于当前存储空间');
+      }
+      const filePath = path.resolve(process.cwd(), pathname.slice(1));
+      const uploadRoot = path.resolve(process.cwd(), 'uploads');
+      if (!filePath.startsWith(`${uploadRoot}${path.sep}`)) {
+        throw new BadRequestException('非法文件地址');
+      }
+      try {
+        await fs.promises.unlink(filePath);
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+        throw new BadRequestException('文件删除失败');
+      }
+    }
+
+    const allowedDomain = this.storageProvider === 'oss' ? this.ossPublicDomain : this.domain;
+    if (!allowedDomain || url.origin !== new URL(allowedDomain).origin) {
+      throw new BadRequestException('文件地址不属于当前存储空间');
     }
 
     try {
       const key = this.extractKeyFromUrl(fileUrl);
+      if (!key || key.includes('..')) {
+        throw new BadRequestException('非法文件地址');
+      }
+      if (this.storageProvider === 'oss') {
+        if (!this.ossClient) throw new BadRequestException('OSS存储未配置');
+        await this.ossClient.delete(key);
+        return true;
+      }
+      if (!this.mac) throw new BadRequestException('七牛云存储未配置');
       const config = new qiniu.conf.Config();
       const bucketManager = new qiniu.rs.BucketManager(this.mac, config);
-
       return new Promise((resolve, reject) => {
-        bucketManager.delete(this.bucket, key, (err: any, respBody: any, respInfo: any) => {
+        bucketManager.delete(this.bucket, key, (err: any) => {
           if (err) {
             this.logger.error(`文件删除失败: ${err.message}`);
-            reject(false);
+            reject(new BadRequestException('文件删除失败'));
           } else {
-            this.logger.log(`文件删除成功: ${key}`);
             resolve(true);
           }
         });
       });
     } catch (error) {
-      this.logger.error(`文件删除异常: ${error.message}`);
-      return false;
+      if (error instanceof BadRequestException) throw error;
+      this.logger.error(`文件删除异常: ${error instanceof Error ? error.message : String(error)}`);
+      throw new BadRequestException('文件删除失败');
     }
   }
 

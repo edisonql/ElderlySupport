@@ -7,19 +7,27 @@ import { AuthService } from './services/auth.service';
 import { SmsService } from './services/sms.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { RedisModule } from '../../common/redis/redis.module';
 
 @Module({
   imports: [
     PrismaModule,
+    RedisModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.get('JWT_SECRET') || 'elderly-support-secret-key',
-        signOptions: {
-          expiresIn: config.get('JWT_EXPIRES_IN', '7d'),
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const secret = config.get<string>('JWT_SECRET');
+        if (!secret) {
+          throw new Error('缺少环境变量 JWT_SECRET，拒绝以默认密钥启动');
+        }
+        return {
+          secret,
+          signOptions: {
+            expiresIn: config.get('JWT_EXPIRES_IN', '7d'),
+          },
+        };
+      },
     }),
   ],
   controllers: [AuthController],

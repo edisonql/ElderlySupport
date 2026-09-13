@@ -2,6 +2,8 @@
   <view class="story-page">
     <!-- 顶部标题 -->
     <view class="page-header">
+      <image class="header-bg" src="/static/header-elderly.jpg" mode="aspectFill"></image>
+      <view class="header-overlay"></view>
       <view class="header-content">
         <text class="header-title">我的故事</text>
         <text class="header-subtitle">记录生活中的美好时刻</text>
@@ -345,10 +347,29 @@ $bg-soft: #F0E8DE;
 
 // 页面头部
 .page-header {
-  background: linear-gradient(145deg, $primary 0%, $primary-light 100%);
+  background: $primary;
   padding: 60rpx 40rpx 48rpx;
   position: relative;
   overflow: hidden;
+
+  .header-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  .header-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(rgba(45, 90, 74, 0.25), rgba(61, 122, 100, 0.3));
+    z-index: 1;
+  }
 
   .header-content {
     position: relative;

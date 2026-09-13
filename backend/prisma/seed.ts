@@ -26,7 +26,7 @@ async function main() {
         data: {
           name: '广场舞爱好者',
           description: '每周三、五晚上一起跳广场舞，强身健体',
-          coverImage: 'https://picsum.photos/400/300?random=1',
+          coverImage: '',
           category: 'dance',
           creatorId: user.id,
           city: '北京市',
@@ -42,7 +42,7 @@ async function main() {
         data: {
           name: '书法交流圈',
           description: '书法爱好者聚会，交流心得，线下课程',
-          coverImage: 'https://picsum.photos/400/300?random=2',
+          coverImage: '',
           category: 'culture',
           creatorId: user.id,
           city: '北京市',
@@ -58,7 +58,7 @@ async function main() {
         data: {
           name: '钓鱼俱乐部',
           description: '周末一起去东湖钓鱼，享受悠闲时光',
-          coverImage: 'https://picsum.photos/400/300?random=3',
+          coverImage: '',
           category: 'sport',
           creatorId: user.id,
           city: '北京市',

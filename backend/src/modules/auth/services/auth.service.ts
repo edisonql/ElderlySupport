@@ -7,9 +7,11 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SmsService } from './sms.service';
+import { RedisService } from '../../../common/redis/redis.service';
 import { RegisterDto } from '../dto/register.dto';
 import { LoginDto } from '../dto/login.dto';
 import { ConfigService } from '@nestjs/config';
+import { randomInt } from 'crypto';
 
 /**
  * 认证服务
@@ -18,79 +20,73 @@ import { ConfigService } from '@nestjs/config';
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
-  // 验证码存储（生产环境应使用 Redis）
-  private readonly verificationCodes = new Map<string, { code: string; expireAt: number }>();
+  // 验证码前缀
+  private readonly CODE_PREFIX = 'sms_code:';
+  // 频率限制前缀
+  private readonly RATE_LIMIT_PREFIX = 'sms_rate:';
+  // 验证码有效期 5 分钟
+  private readonly CODE_TTL = 300;
+  // 频率限制：1 分钟内不可重复发送
+  private readonly RATE_LIMIT_TTL = 60;
 
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
     private smsService: SmsService,
     private configService: ConfigService,
-  ) {
-    // 每5分钟清理一次过期验证码
-    setInterval(() => this.cleanExpiredCodes(), 5 * 60 * 1000);
-  }
+    private redisService: RedisService,
+  ) {}
 
   /**
    * 发送验证码
    */
   async sendVerificationCode(phone: string): Promise<void> {
     // 检查发送频率（1分钟内只能发送一次）
-    const existing = this.verificationCodes.get(phone);
-    if (existing && existing.expireAt > Date.now()) {
-      const remainingSeconds = Math.ceil((existing.expireAt - Date.now()) / 1000);
-      if (remainingSeconds > 240) {
-        // 距离上次发送不到1分钟
-        throw new BadRequestException(`请${300 - (300 - remainingSeconds)}秒后再试`);
-      }
+    const rateLimitKey = `${this.RATE_LIMIT_PREFIX}${phone}`;
+    const remainingSeconds = await this.redisService.ttl(rateLimitKey);
+    if (remainingSeconds > 0) {
+      throw new BadRequestException(`请${remainingSeconds}秒后再试`);
     }
 
-    // 生成6位验证码
-    const code = Math.random().toString().slice(2, 8);
-    
+    // 生成6位验证码（使用密码学安全随机数，避免可预测）
+    const code = randomInt(100000, 1000000).toString();
+
     // 发送短信
     const success = await this.smsService.sendVerificationCode(phone, code);
     if (!success) {
       throw new BadRequestException('验证码发送失败');
     }
 
-    // 保存验证码（5分钟有效期）
-    this.verificationCodes.set(phone, {
-      code,
-      expireAt: Date.now() + 5 * 60 * 1000,
-    });
+    // 保存验证码到 Redis（5分钟有效期）
+    const codeKey = `${this.CODE_PREFIX}${phone}`;
+    await this.redisService.set(codeKey, code, this.CODE_TTL);
 
-    this.logger.log(`验证码已发送: ${phone} -> ${code} (开发环境日志)`);
+    // 设置频率限制（1分钟）
+    await this.redisService.set(rateLimitKey, '1', this.RATE_LIMIT_TTL);
+
+    // 仅非生产环境打印验证码，避免生产日志泄露凭据
+    if (this.configService.get('NODE_ENV') !== 'production') {
+      this.logger.log(`验证码已发送: ${phone} -> ${code} (开发环境日志)`);
+    }
   }
 
   /**
    * 验证验证码
    */
-  private verifyCode(phone: string, code: string): boolean {
-    // 开发环境：接受固定验证码 123456
-    const isDev = this.configService.get('NODE_ENV') === 'development';
-    if (isDev && code === '123456') {
-      this.logger.log(`[开发环境] 使用固定验证码登录: ${phone}`);
-      return true;
-    }
+  private async verifyCode(phone: string, code: string): Promise<boolean> {
+    const codeKey = `${this.CODE_PREFIX}${phone}`;
+    const storedCode = await this.redisService.get(codeKey);
 
-    const stored = this.verificationCodes.get(phone);
-    
-    if (!stored) {
+    if (!storedCode) {
       return false;
     }
 
-    if (stored.expireAt < Date.now()) {
-      this.verificationCodes.delete(phone);
-      return false;
-    }
-
-    if (stored.code !== code) {
+    if (storedCode !== code) {
       return false;
     }
 
     // 验证成功后删除验证码（一次性使用）
-    this.verificationCodes.delete(phone);
+    await this.redisService.del(codeKey);
     return true;
   }
 
@@ -99,7 +95,7 @@ export class AuthService {
    */
   async register(dto: RegisterDto) {
     // 验证验证码
-    if (!this.verifyCode(dto.phone, dto.code)) {
+    if (!(await this.verifyCode(dto.phone, dto.code))) {
       throw new BadRequestException('验证码错误或已过期');
     }
 
@@ -143,7 +139,7 @@ export class AuthService {
    */
   async login(dto: LoginDto) {
     // 验证验证码
-    if (!this.verifyCode(dto.phone, dto.code)) {
+    if (!(await this.verifyCode(dto.phone, dto.code))) {
       throw new UnauthorizedException('验证码错误或已过期');
     }
 
@@ -197,25 +193,6 @@ export class AuthService {
     return this.jwtService.sign(payload, {
       expiresIn: '7d', // Token 有效期 7 天
     });
-  }
-
-  /**
-   * 清理过期验证码
-   */
-  private cleanExpiredCodes(): void {
-    const now = Date.now();
-    let count = 0;
-    
-    for (const [phone, data] of this.verificationCodes.entries()) {
-      if (data.expireAt < now) {
-        this.verificationCodes.delete(phone);
-        count++;
-      }
-    }
-
-    if (count > 0) {
-      this.logger.debug(`已清理 ${count} 个过期验证码`);
-    }
   }
 }
 

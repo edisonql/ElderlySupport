@@ -1,7 +1,9 @@
 import {
   Controller,
   Post,
+  Delete,
   Body,
+  Query,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
@@ -197,6 +199,22 @@ export class UploadController {
         size: file.size,
         mimetype: file.mimetype,
       },
+    };
+  }
+
+  /**
+   * 删除文件
+   * DELETE /api/v1/upload/file
+   */
+  @Delete('file')
+  @HttpCode(HttpStatus.OK)
+  async deleteFile(@Query('url') url: string) {
+    if (!url) {
+      throw new BadRequestException('请提供文件URL');
+    }
+    await this.uploadService.deleteFile(url);
+    return {
+      message: '删除成功',
     };
   }
 }

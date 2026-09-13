@@ -2,6 +2,8 @@
   <view class="home-page">
     <!-- 顶部问候区域 -->
     <view class="header">
+      <image class="header-bg" src="/static/header-elderly.jpg" mode="aspectFill"></image>
+      <view class="header-overlay"></view>
       <view class="header-content">
         <view class="greeting-section">
           <text class="greeting-time">{{ greeting }}</text>
@@ -27,7 +29,7 @@
           </view>
           <text class="card-title">今日用药提醒</text>
         </view>
-        <view class="badge-count">{{ todayReminders.length }}种</view>
+        <view class="badge-count">{{ todayReminders.length }}次</view>
       </view>
       <view class="reminder-list">
         <view
@@ -38,8 +40,9 @@
           <view class="medicine-info">
             <text class="medicine-name">{{ item.name }}</text>
             <text class="medicine-dosage">{{ item.dosage }}</text>
+            <text class="medicine-time">{{ formatReminderTime(item.plannedTime) }}</text>
           </view>
-          <view 
+          <view
             class="check-btn"
             :class="{ checked: item.isTakenToday }"
             @click="toggleMedicine(item)"
@@ -287,17 +290,27 @@ export default {
 
     async toggleMedicine(item) {
       try {
+        const nextStatus = item.isTakenToday ? 0 : 1;
         await api.health.medicineRecords.create({
-          medicineId: item.id,
-          takenAt: new Date().toISOString(),
-          isTaken: !item.isTakenToday,
+          medicineId: Number(item.medicineId),
+          plannedTime: item.plannedTime,
+          actualTime: nextStatus === 1 ? new Date().toISOString() : null,
+          status: nextStatus,
         });
-        
-        item.isTakenToday = !item.isTakenToday;
+
+        item.status = nextStatus;
+        item.isTakenToday = nextStatus === 1;
         showSuccess(item.isTakenToday ? '已标记为已服用' : '已取消标记');
       } catch (error) {
         console.error('操作失败:', error);
       }
+    },
+
+    formatReminderTime(time) {
+      if (!time) return '';
+      const date = new Date(time);
+      if (Number.isNaN(date.getTime())) return '';
+      return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
     },
 
     addHealthRecord(type) {
@@ -341,20 +354,38 @@ export default {
       });
     },
 
-    callFamily() {
-      uni.showModal({
-        title: '呼叫家人',
-        content: '是否拨打紧急联系人电话？',
-        confirmText: '拨打',
-        confirmColor: '#2D5A4A',
-        success: (res) => {
-          if (res.confirm) {
-            uni.makePhoneCall({
-              phoneNumber: '10086',
-            });
-          }
-        },
-      });
+    async callFamily() {
+      try {
+        const res = await api.user.family();
+        const members = res.data || res;
+        const emergencyContact = members.find(m => m.isEmergency) || members[0];
+        if (emergencyContact?.family?.phone) {
+          uni.showModal({
+            title: '呼叫家人',
+            content: `是否拨打${emergencyContact.family.nickname || '紧急联系人'}的电话？`,
+            confirmText: '拨打',
+            confirmColor: '#2D5A4A',
+            success: (r) => {
+              if (r.confirm) {
+                uni.makePhoneCall({
+                  phoneNumber: emergencyContact.family.phone,
+                });
+              }
+            },
+          });
+        } else {
+          uni.showToast({
+            title: '暂未绑定家人号码，请先设置',
+            icon: 'none',
+          });
+        }
+      } catch (error) {
+        console.error('获取家人信息失败:', error);
+        uni.showToast({
+          title: '暂未绑定家人号码',
+          icon: 'none',
+        });
+      }
     },
   },
 };
@@ -389,10 +420,29 @@ $border: #E5DDD5;
 
 // 头部区域
 .header {
-  background: linear-gradient(145deg, $primary 0%, $primary-light 100%);
+  background: $primary;
   padding: 80rpx 40rpx 60rpx;
   position: relative;
   overflow: hidden;
+
+  .header-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  .header-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(rgba(45, 90, 74, 0.25), rgba(61, 122, 100, 0.3));
+    z-index: 1;
+  }
 
   .header-content {
     position: relative;

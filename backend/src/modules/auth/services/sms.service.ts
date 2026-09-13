@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 
@@ -57,8 +57,13 @@ export class SmsService {
    */
   private async sendAliyunSms(phone: string, code: string): Promise<boolean> {
     if (!this.accessKeyId || !this.accessKeySecret) {
-      this.logger.warn('阿里云短信服务未配置，跳过发送');
-      return true; // 未配置时返回成功（方便开发测试）
+      // 未配置凭据时绝不能在生产静默"发送成功"，否则用户永远收不到验证码
+      if (this.configService.get<string>('NODE_ENV') === 'production') {
+        this.logger.error('阿里云短信服务未配置，生产环境无法发送验证码');
+        throw new ServiceUnavailableException('短信服务未配置，请联系管理员');
+      }
+      this.logger.warn('阿里云短信服务未配置，跳过发送（非生产环境）');
+      return true;
     }
 
     const params: Record<string, string> = {

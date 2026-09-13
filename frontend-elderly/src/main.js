@@ -1,6 +1,5 @@
 import { createSSRApp } from 'vue';
 import { createPinia } from 'pinia';
-// import uviewPlus from 'uview-plus'; // 暂时不使用 uview-plus
 import App from './App.vue';
 
 export function createApp() {
@@ -8,8 +7,7 @@ export function createApp() {
   const pinia = createPinia();
   
   app.use(pinia);
-  // app.use(uviewPlus); // 暂时不使用 uview-plus
-  
+
   return {
     app,
     pinia,

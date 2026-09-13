@@ -2,6 +2,8 @@
   <view class="profile-page">
     <!-- 用户信息卡片 -->
     <view class="user-card">
+      <image class="header-bg" src="/static/header-elderly.jpg" mode="aspectFill"></image>
+      <view class="header-overlay"></view>
       <view class="card-bg-decoration"></view>
       <view class="user-header touchable" @click="goToEdit">
         <view class="avatar-container">
@@ -124,6 +126,7 @@
 </template>
 
 <script>
+import api from '@/common/api.js';
 import { getUserInfo, clearUserData, showSuccess } from '@/common/utils.js';
 
 export default {
@@ -153,11 +156,19 @@ export default {
 
     async loadStats() {
       try {
+        const res = await api.user.profile();
+        const profile = res.data || res;
         this.stats = {
-          storyCount: 5,
-          healthRecordCount: 23,
-          conversationCount: 8,
+          storyCount: profile.storyCount || 0,
+          healthRecordCount: profile.healthRecordCount || 0,
+          conversationCount: profile.conversationCount || 0,
         };
+        // 同时更新本地用户信息
+        if (profile.nickname || profile.avatar) {
+          this.userInfo.nickname = profile.nickname || this.userInfo.nickname;
+          this.userInfo.avatar = profile.avatar || this.userInfo.avatar;
+          this.userInfo.phone = profile.phone || this.userInfo.phone;
+        }
       } catch (error) {
         console.error('加载统计数据失败:', error);
       }
@@ -190,30 +201,38 @@ export default {
     },
 
     goToEdit() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: '/pages/user/profile-edit',
       });
     },
 
     goToFamily() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: '/pages/user/family',
       });
     },
 
     goToSettings() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: '/pages/user/settings',
       });
     },
 
     goToHelp() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      const phone = import.meta.env.VITE_CUSTOMER_SERVICE_PHONE || '';
+      const email = import.meta.env.VITE_CUSTOMER_SERVICE_EMAIL || '';
+      const content = phone || email
+        ? [
+            phone ? `客服热线：${phone}` : '',
+            email ? `客服邮箱：${email}` : '',
+          ].filter(Boolean).join('\n\n')
+        : '客服信息尚未配置，请稍后再试';
+      uni.showModal({
+        title: '帮助与反馈',
+        content,
+        showCancel: false,
+        confirmText: '知道了',
+        confirmColor: '#2D5A4A',
       });
     },
 
@@ -253,11 +272,30 @@ $bg-soft: #F0E8DE;
 
 // 用户卡片
 .user-card {
-  background: linear-gradient(145deg, $primary 0%, $primary-light 100%);
+  background: $primary;
   padding: 72rpx 40rpx 48rpx;
   margin-bottom: 32rpx;
   position: relative;
   overflow: hidden;
+
+  .header-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  .header-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(rgba(45, 90, 74, 0.25), rgba(61, 122, 100, 0.3));
+    z-index: 1;
+  }
 
   .card-bg-decoration {
     position: absolute;
@@ -267,6 +305,7 @@ $bg-soft: #F0E8DE;
     height: 280rpx;
     background: rgba(255, 255, 255, 0.08);
     border-radius: 50%;
+    z-index: 1;
   }
 
   .user-header {

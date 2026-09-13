@@ -5,7 +5,7 @@
       <view class="cover-section">
         <image
           class="cover-image"
-          :src="activity.coverImage || 'https://picsum.photos/400/300?random=activity'"
+          :src="activity.coverImage || ''"
           mode="aspectFill"
         ></image>
       </view>
@@ -44,7 +44,7 @@
       >
         <image
           class="group-cover"
-          :src="activity.group.coverImage || 'https://picsum.photos/80/80?random=group'"
+          :src="activity.group.coverImage || ''"
           mode="aspectFill"
         ></image>
         <view class="group-info">
@@ -229,7 +229,7 @@ export default {
 
     .group-link {
       font-size: 26rpx;
-      color: #2D7FF9;
+      color: #2D5A4A;
     }
   }
 }
@@ -251,7 +251,7 @@ export default {
     font-size: 34rpx;
     font-weight: 500;
     color: #FFFFFF;
-    background: #2D7FF9;
+    background: #2D5A4A;
     border-radius: 16rpx;
 
     &.joined {

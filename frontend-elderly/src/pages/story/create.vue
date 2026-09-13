@@ -625,7 +625,7 @@ export default {
 
     &.primary {
       color: #FFFFFF;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      background: linear-gradient(135deg, #2D5A4A 0%, #3D7A64 100%);
     }
   }
 }

@@ -105,9 +105,75 @@
       }
     },
     {
+      "path": "pages/social/friends",
+      "style": {
+        "navigationBarTitleText": "我的好友",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/social/chat",
+      "style": {
+        "navigationBarTitleText": "聊天",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/social/moments",
+      "style": {
+        "navigationBarTitleText": "动态",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
       "path": "pages/service/list",
       "style": {
         "navigationBarTitleText": "开通陪伴服务",
+        "navigationBarBackgroundColor": "#FBF8F4",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/health/medicine",
+      "style": {
+        "navigationBarTitleText": "用药管理",
+        "navigationBarBackgroundColor": "#FBF8F4",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/health/records",
+      "style": {
+        "navigationBarTitleText": "健康记录",
+        "navigationBarBackgroundColor": "#FBF8F4",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/user/profile-edit",
+      "style": {
+        "navigationBarTitleText": "编辑资料",
+        "navigationBarBackgroundColor": "#FBF8F4",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/user/family",
+      "style": {
+        "navigationBarTitleText": "家人关联",
+        "navigationBarBackgroundColor": "#FBF8F4",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/user/settings",
+      "style": {
+        "navigationBarTitleText": "设置",
         "navigationBarBackgroundColor": "#FBF8F4",
         "navigationBarTextStyle": "black"
       }

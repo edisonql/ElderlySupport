@@ -2,6 +2,8 @@
   <view class="social-page">
     <!-- 顶部标题 -->
     <view class="header">
+      <image class="header-bg" src="/static/header-elderly.jpg" mode="aspectFill"></image>
+      <view class="header-overlay"></view>
       <text class="header-title">社交圈子</text>
       <text class="header-subtitle">与朋友分享生活点滴</text>
     </view>
@@ -41,7 +43,7 @@
         >
           <image
             class="activity-image"
-            :src="activity.coverImage || 'https://picsum.photos/400/300?random=act'"
+            :src="activity.coverImage || ''"
             mode="aspectFill"
           ></image>
           <view class="activity-info">
@@ -65,8 +67,48 @@
         <text class="section-title">👥 好友动态</text>
         <text class="more" @click="goToMoments">更多 ></text>
       </view>
-      <view class="empty-section">
-        <text class="empty-hint">功能开发中，敬请期待...</text>
+      <view v-if="moments.length > 0" class="moment-list">
+        <view
+          v-for="moment in moments"
+          :key="moment.id"
+          class="moment-card"
+          @click="goToMomentDetail(moment.id)"
+        >
+          <view class="moment-header">
+            <image
+              class="avatar"
+              :src="moment.user?.avatar || '/static/avatar-default.png'"
+              mode="aspectFill"
+            ></image>
+            <view class="user-info">
+              <text class="username">{{ moment.user?.nickname || '匿名用户' }}</text>
+              <text class="time">{{ formatRelativeTime(moment.createdAt) }}</text>
+            </view>
+          </view>
+          <text class="moment-content">{{ moment.content }}</text>
+          <view v-if="moment.images && moment.images.length > 0" class="moment-images">
+            <image
+              v-for="(img, idx) in moment.images.slice(0, 3)"
+              :key="idx"
+              class="moment-image"
+              :src="img"
+              mode="aspectFill"
+            ></image>
+          </view>
+          <view class="moment-actions">
+            <view class="action-btn">
+              <text class="icon">❤️</text>
+              <text class="count">{{ moment.likeCount || 0 }}</text>
+            </view>
+            <view class="action-btn">
+              <text class="icon">💬</text>
+              <text class="count">{{ moment.commentCount || 0 }}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view v-else-if="!momentsLoading" class="empty-section">
+        <text class="empty-hint">还没有动态，快来发布第一条吧</text>
       </view>
     </view>
   </view>
@@ -74,21 +116,26 @@
 
 <script>
 import api from '@/common/api.js';
+import { formatRelativeTime } from '@/common/utils.js';
 
 export default {
   data() {
     return {
       activities: [],
       activitiesLoading: false,
+      moments: [],
+      momentsLoading: false,
     };
   },
 
   onLoad() {
     this.loadActivities();
+    this.loadMoments();
   },
 
   onShow() {
     this.loadActivities();
+    this.loadMoments();
   },
 
   methods: {
@@ -107,6 +154,23 @@ export default {
         this.activitiesLoading = false;
       }
     },
+
+    async loadMoments() {
+      this.momentsLoading = true;
+      try {
+        const res = await api.social.moments.list({
+          page: 1,
+          pageSize: 3,
+        });
+        this.moments = (res.data?.list || []).slice(0, 3);
+      } catch (err) {
+        this.moments = [];
+      } finally {
+        this.momentsLoading = false;
+      }
+    },
+
+    formatRelativeTime,
 
     formatActivityTime(date) {
       if (!date) return '';
@@ -127,9 +191,8 @@ export default {
     },
 
     goToFriends() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: '/pages/social/friends',
       });
     },
 
@@ -140,9 +203,14 @@ export default {
     },
 
     goToMoments() {
-      uni.showToast({
-        title: '功能开发中',
-        icon: 'none',
+      uni.navigateTo({
+        url: '/pages/social/moments',
+      });
+    },
+
+    goToMomentDetail(id) {
+      uni.navigateTo({
+        url: `/pages/social/moments?id=${id}`,
       });
     },
 
@@ -163,21 +231,46 @@ export default {
 }
 
 .header {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #2D5A4A;
   padding: 60rpx 40rpx 40rpx;
   color: #FFFFFF;
+  position: relative;
+  overflow: hidden;
+
+  .header-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+  }
+
+  .header-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(rgba(45, 90, 74, 0.25), rgba(61, 122, 100, 0.3));
+    z-index: 1;
+  }
 
   .header-title {
     display: block;
     font-size: 48rpx;
     font-weight: 600;
     margin-bottom: 16rpx;
+    position: relative;
+    z-index: 2;
   }
 
   .header-subtitle {
     display: block;
     font-size: 32rpx;
     opacity: 0.9;
+    position: relative;
+    z-index: 2;
   }
 }
 

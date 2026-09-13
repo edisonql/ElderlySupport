@@ -1,14 +1,17 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import axios from 'axios';
 import { URL } from 'url';
 import * as fs from 'fs';
 import * as path from 'path';
-import { exec } from 'child_process';
+import * as net from 'net';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { lookup } from 'dns/promises';
 
-const execPromise = promisify(exec);
+const execFilePromise = promisify(execFile);
+const dnsLookup = lookup;
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const WebSocket = require('ws');
@@ -25,12 +28,14 @@ export class SpeechRecognitionService {
   private readonly apiKey: string;
   private readonly apiSecret: string;
   private readonly apiUrl: string;
+  private readonly enableMock: boolean;
 
   constructor(private configService: ConfigService) {
-    this.appId = this.configService.get<string>('SPARK_APP_ID') || '';
-    this.apiKey = this.configService.get<string>('SPARK_API_KEY') || '';
-    this.apiSecret = this.configService.get<string>('SPARK_API_SECRET') || '';
+    this.appId = this.configService.get<string>('XFYUN_APP_ID') || '';
+    this.apiKey = this.configService.get<string>('XFYUN_API_KEY') || '';
+    this.apiSecret = this.configService.get<string>('XFYUN_API_SECRET') || '';
     this.apiUrl = 'wss://iat-api.xfyun.cn/v2/iat'; // 语音听写 API
+    this.enableMock = this.configService.get<string>('ENABLE_MOCK_AI') === 'true';
   }
 
   /**
@@ -40,10 +45,14 @@ export class SpeechRecognitionService {
    */
   async recognizeAudio(audioUrl: string): Promise<string> {
     try {
-      // 检查配置
-      if (!this.appId || !this.apiKey || !this.apiSecret) {
-        this.logger.warn('讯飞配置未设置，返回模拟数据');
+      const env = this.configService.get<string>('NODE_ENV');
+      if (this.enableMock && env === 'development') {
+        this.logger.log('[显式模拟模式] 语音识别');
         return this.getMockResult();
+      }
+
+      if (!this.appId || !this.apiKey || !this.apiSecret) {
+        throw new ServiceUnavailableException('语音识别服务未配置');
       }
 
       this.logger.log(`开始语音识别: ${audioUrl}`);
@@ -65,14 +74,81 @@ export class SpeechRecognitionService {
     } catch (error) {
       this.logger.error(`语音识别失败: ${error.message}`);
       
-      // 如果是配置问题或网络问题，返回模拟数据而不是抛出错误
-      if (error.message.includes('配置') || error.message.includes('网络')) {
-        this.logger.warn('降级到模拟数据');
-        return this.getMockResult();
-      }
-      
-      throw new BadRequestException('语音识别失败，请重试');
+      throw new ServiceUnavailableException('语音识别服务暂时不可用，请稍后重试');
     }
+  }
+
+  /**
+   * 校验客户端传入的音频地址，阻断 SSRF
+   * 仅允许 http(s)，且解析后的目标 IP 不得落在内网/环回/链路本地/保留网段。
+   */
+  private async assertSafeAudioUrl(audioUrl: string): Promise<URL> {
+    let parsed: URL;
+    try {
+      parsed = new URL(audioUrl);
+    } catch {
+      throw new BadRequestException('语音地址格式不正确');
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new BadRequestException('仅支持 http/https 语音地址');
+    }
+
+    const host = parsed.hostname;
+    // 先解析出 IP（域名也一并校验，防止 DNS 指向内网）
+    let addresses: string[] = [];
+    if (net.isIP(host)) {
+      addresses = [host];
+    } else {
+      try {
+        const resolved = await dnsLookup(host, { all: true });
+        addresses = resolved.map((r) => r.address);
+      } catch {
+        throw new BadRequestException('无法解析语音地址');
+      }
+    }
+
+    if (addresses.length === 0) {
+      throw new BadRequestException('无法解析语音地址');
+    }
+
+    for (const address of addresses) {
+      if (this.isPrivateAddress(address)) {
+        throw new BadRequestException('语音地址不合法');
+      }
+    }
+
+    return parsed;
+  }
+
+  /**
+   * 判断 IP 是否属于内网/环回/链路本地/保留网段
+   */
+  private isPrivateAddress(address: string): boolean {
+    if (net.isIPv4(address)) {
+      const [a, b] = address.split('.').map(Number);
+      if (a === 10) return true;                       // 10.0.0.0/8
+      if (a === 127) return true;                      // 环回
+      if (a === 0) return true;                        // 0.0.0.0/8
+      if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+      if (a === 192 && b === 168) return true;         // 192.168.0.0/16
+      if (a === 169 && b === 254) return true;         // 链路本地 / 云元数据
+      if (a === 100 && b >= 64 && b <= 127) return true; // 运营商级 NAT
+      return false;
+    }
+
+    if (net.isIPv6(address)) {
+      const lower = address.toLowerCase();
+      if (lower === '::1' || lower === '::') return true;
+      if (lower.startsWith('fe80')) return true;       // 链路本地
+      if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // 唯一本地
+      // IPv4-mapped：::ffff:127.0.0.1 等
+      const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+      if (mapped) return this.isPrivateAddress(mapped[1]);
+      return false;
+    }
+
+    return true; // 无法识别的地址一律拒绝
   }
 
   /**
@@ -80,13 +156,20 @@ export class SpeechRecognitionService {
    */
   private async downloadAudio(audioUrl: string): Promise<Buffer> {
     try {
+      await this.assertSafeAudioUrl(audioUrl);
+
       const response = await axios.get(audioUrl, {
         responseType: 'arraybuffer',
         timeout: 30000, // 30秒超时
+        maxRedirects: 0, // 禁止跟随跳转，避免绕过上面的地址校验
+        maxContentLength: 20 * 1024 * 1024, // 20MB 上限
       });
 
       return Buffer.from(response.data);
     } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
       this.logger.error(`下载音频失败: ${error.message}`);
       throw new BadRequestException('无法下载音频文件');
     }
@@ -112,14 +195,18 @@ export class SpeechRecognitionService {
         // 写入临时文件
         fs.writeFileSync(inputFile, audioBuffer);
 
-        // 使用 FFmpeg 命令行转换
+        // 使用 FFmpeg 转换（execFile + 参数数组，不经过 shell，杜绝命令注入）
         // -i: 输入文件
         // -ar 16000: 采样率 16kHz
         // -ac 1: 单声道
         // -f s16le: PCM 16bit 小端序格式
-        const command = `ffmpeg -i "${inputFile}" -ar 16000 -ac 1 -f s16le "${outputFile}"`;
-        
-        await execPromise(command);
+        await execFilePromise('ffmpeg', [
+          '-i', inputFile,
+          '-ar', '16000',
+          '-ac', '1',
+          '-f', 's16le',
+          outputFile,
+        ]);
         
         // 读取转换后的文件
         const pcmBuffer = fs.readFileSync(outputFile);
