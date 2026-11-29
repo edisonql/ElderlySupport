@@ -193,6 +193,7 @@ export default {
     getAutobiographyDetail: (id) => get(`/stories/ai/autobiographies/${id}`),
     deleteAutobiography: (id) => del(`/stories/ai/autobiographies/${id}`),
     generateVideo: (data) => post('/stories/ai/video', data),
+    generateAudio: (data) => post('/stories/ai/audio', data),
   },
 
   // 健康

@@ -29,8 +29,8 @@
             @click="previewImage(msg.content)"
           ></image>
           <view v-else-if="msg.messageType === 2" class="voice-bubble" @click="playVoice(msg)">
-            <text class="voice-icon">🎙️</text>
-            <text class="voice-text">{{ voiceDurationText(msg) }}</text>
+            <text class="voice-icon">{{ playingId === msg.id ? '🔊' : '🎙️' }}</text>
+            <text class="voice-text">{{ playingId === msg.id ? '播放中...' : voiceDurationText(msg) }}</text>
           </view>
           <text v-else class="bubble-text">{{ msg.content }}</text>
         </view>
@@ -49,6 +49,9 @@
 
     <!-- 输入栏 -->
     <view class="input-bar">
+      <view class="voice-btn touchable" @click="openVoiceInput">
+        <text class="voice-btn-icon">🎤</text>
+      </view>
       <input
         class="message-input"
         v-model="inputText"
@@ -60,14 +63,33 @@
         发送
       </view>
     </view>
+
+    <!-- 语音输入弹窗 -->
+    <view v-if="showVoiceInput" class="voice-modal-overlay" @click="showVoiceInput = false">
+      <view class="voice-modal-content" @click.stop>
+        <view class="voice-modal-header">
+          <text class="voice-modal-title">语音输入</text>
+          <text class="voice-modal-close" @click="showVoiceInput = false">✕</text>
+        </view>
+        <voice-input
+          @record="handleVoiceRecord"
+          @convert="handleVoiceConvert"
+        />
+      </view>
+    </view>
   </view>
 </template>
 
 <script>
 import api from '@/common/api.js';
-import { formatRelativeTime } from '@/common/utils.js';
+import { showError, showSuccess } from '@/common/utils.js';
+import VoiceInput from '@/components/voice-input.vue';
 
 export default {
+  components: {
+    VoiceInput,
+  },
+
   data() {
     return {
       friendId: '',
@@ -84,6 +106,10 @@ export default {
       inputText: '',
       scrollIntoView: '',
       pollTimer: null,
+      showVoiceInput: false,
+      pendingVoice: null, // 已录制的语音 { url, duration }
+      playingId: null,
+      audioContext: null,
     };
   },
 
@@ -114,6 +140,10 @@ export default {
 
   onUnload() {
     this.stopPolling();
+    if (this.audioContext) {
+      this.audioContext.destroy();
+      this.audioContext = null;
+    }
   },
 
   methods: {
@@ -155,10 +185,11 @@ export default {
           content,
           messageType: 0,
         });
+        const payload = msg.data || msg;
         this.inputText = '';
-        this.messages.push(msg.data || msg);
+        this.messages.push(payload);
         this.$nextTick(() => {
-          this.scrollIntoView = `msg-${msg.data.id}`;
+          this.scrollIntoView = `msg-${payload.id}`;
         });
       } catch (err) {
         console.error('发送失败:', err);
@@ -169,8 +200,68 @@ export default {
       uni.previewImage({ urls: [url] });
     },
 
+    // 语音录制完成：立即发出语音条，弹窗保持打开以便继续转文字
+    async handleVoiceRecord(data) {
+      if (!data || !data.url) return;
+      this.pendingVoice = { url: data.url, duration: data.duration };
+      await this.sendVoice(data.url);
+    },
+
+    // 语音转文字完成：把识别结果填入输入框，由用户确认后发送
+    handleVoiceConvert(data) {
+      const text = (data.text || '').trim();
+      if (!text) {
+        showError('没有识别到内容，请重试');
+        return;
+      }
+      this.showVoiceInput = false;
+      this.inputText = text;
+      this.pendingVoice = null;
+      showSuccess('已识别为文字，可直接发送');
+    },
+
+    openVoiceInput() {
+      this.showVoiceInput = true;
+    },
+
+    async sendVoice(url) {
+      if (!url) return;
+      try {
+        const msg = await api.social.friends.send(this.friendId, {
+          content: url,
+          messageType: 2,
+        });
+        const payload = msg.data || msg;
+        this.messages.push(payload);
+        this.pendingVoice = null;
+        this.$nextTick(() => {
+          this.scrollIntoView = `msg-${payload.id}`;
+        });
+      } catch (err) {
+        console.error('发送语音失败:', err);
+      }
+    },
+
     playVoice(msg) {
-      uni.showToast({ title: '语音播放', icon: 'none' });
+      if (!msg.content) return;
+      if (!this.audioContext) {
+        this.audioContext = uni.createInnerAudioContext();
+        this.audioContext.onEnded(() => {
+          this.playingId = null;
+        });
+        this.audioContext.onError(() => {
+          this.playingId = null;
+          showError('播放失败');
+        });
+      }
+      if (this.playingId === msg.id) {
+        this.audioContext.stop();
+        this.playingId = null;
+        return;
+      }
+      this.audioContext.src = msg.content;
+      this.audioContext.play();
+      this.playingId = msg.id;
     },
 
     voiceDurationText() {
@@ -320,8 +411,25 @@ export default {
   border-top: 1rpx solid #F2F3F5;
   padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
 
+  .voice-btn {
+    width: 76rpx;
+    height: 76rpx;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #F5F5F5;
+    border-radius: 50%;
+    margin-right: 16rpx;
+
+    .voice-btn-icon {
+      font-size: 36rpx;
+    }
+  }
+
   .message-input {
     flex: 1;
+    min-width: 0;
     height: 76rpx;
     padding: 0 24rpx;
     background: #F5F5F5;
@@ -331,6 +439,7 @@ export default {
   }
 
   .send-btn {
+    flex-shrink: 0;
     margin-left: 20rpx;
     padding: 18rpx 36rpx;
     font-size: 30rpx;
@@ -341,6 +450,53 @@ export default {
     &.disabled {
       opacity: 0.5;
     }
+  }
+}
+
+/* 语音输入弹窗 */
+.voice-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 999;
+  display: flex;
+  align-items: flex-end;
+
+  .voice-modal-content {
+    width: 100%;
+    background: #FFFFFF;
+    border-radius: 40rpx 40rpx 0 0;
+    padding: 32rpx;
+    padding-bottom: calc(32rpx + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+
+    .voice-modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24rpx;
+
+      .voice-modal-title {
+        font-size: 34rpx;
+        font-weight: 600;
+        color: #333333;
+      }
+
+      .voice-modal-close {
+        font-size: 36rpx;
+        color: #999999;
+        padding: 0 12rpx;
+      }
+    }
+  }
+}
+
+.touchable {
+  &:active {
+    opacity: 0.7;
   }
 }
 </style>
