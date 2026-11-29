@@ -202,13 +202,8 @@ export default {
     },
 
     viewAgreement(type) {
-      const urls = {
-        user: 'https://example.com/agreement/user.html', // TODO: 替换为实际用户协议地址
-        privacy: 'https://example.com/agreement/privacy.html', // TODO: 替换为实际隐私政策地址
-      };
-      uni.setClipboardData({
-        data: `请访问 ${urls[type]} 查看协议内容`,
-        showToast: false,
+      uni.navigateTo({
+        url: `/pages/agreement/agreement?type=${type === 'privacy' ? 'privacy' : 'user'}`,
       });
     },
 

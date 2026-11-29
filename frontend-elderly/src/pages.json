@@ -49,6 +49,14 @@
       }
     },
     {
+      "path": "pages/agreement/agreement",
+      "style": {
+        "navigationBarTitleText": "协议",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
       "path": "pages/ai/chat",
       "style": {
         "navigationBarTitleText": "AI陪伴"
