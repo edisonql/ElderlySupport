@@ -4,6 +4,7 @@ import { StoryController } from './story.controller';
 import { StoryAiController } from './story-ai.controller';
 import { StoryService } from './story.service';
 import { StoryAiService } from './story-ai.service';
+import { TtsService } from './services/tts.service';
 import { Story, StorySchema } from './schemas/story.schema';
 import { Comment, CommentSchema } from './schemas/comment.schema';
 import { Like, LikeSchema } from './schemas/like.schema';
@@ -23,7 +24,7 @@ import { AiModule } from '../ai/ai.module';
     AiModule,
   ],
   controllers: [StoryController, StoryAiController],
-  providers: [StoryService, StoryAiService],
-  exports: [StoryService, StoryAiService],
+  providers: [StoryService, StoryAiService, TtsService],
+  exports: [StoryService, StoryAiService, TtsService],
 })
 export class StoryModule {}

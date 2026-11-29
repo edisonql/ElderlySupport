@@ -1,4 +1,5 @@
 import { Injectable, Logger, BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Story, StoryDocument } from './schemas/story.schema';
@@ -6,6 +7,7 @@ import { Autobiography, AutobiographyDocument } from './schemas/autobiography.sc
 import { PolishStoryDto, GenerateAutobiographyDto, GenerateVideoDto, QueryAutobiographyDto } from './dto/polish-story.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SparkService } from '../ai/services/spark.service';
+import { TtsService } from './services/tts.service';
 import * as crypto from 'crypto';
 
 /**
@@ -28,6 +30,8 @@ export class StoryAiService {
     @InjectModel(Autobiography.name) private autoModel: Model<AutobiographyDocument>,
     private prisma: PrismaService,
     private sparkService: SparkService,
+    private configService: ConfigService,
+    private ttsService: TtsService,
   ) {}
 
   /**
@@ -242,12 +246,71 @@ ${storyTexts}
     };
   }
 
+  private isVideoEnabled(): boolean {
+    return this.configService.get<string>('ENABLE_VIDEO_GENERATION') !== 'false';
+  }
+
+  /**
+   * 生成朗读音频（讯飞 TTS）
+   * 视频端成本过高，仅保留语音朗读：一次合成后长期复用，成本远低于数字人视频。
+   */
+  async generateAudio(userId: string, dto: GenerateVideoDto) {
+    const { autobiographyId, voiceStyle = 1 } = dto;
+
+    const auto = await this.autoModel.findById(autobiographyId).exec();
+    if (!auto || auto.userId !== userId || auto.status === 2) {
+      throw new NotFoundException('自传不存在');
+    }
+
+    if (!auto.content) {
+      throw new BadRequestException('自传内容为空，无法生成朗读音频');
+    }
+
+    // 已生成过同一音色的音频则直接复用，避免重复计费
+    if (auto.audioUrl && auto.voiceStyle === voiceStyle) {
+      return {
+        autobiographyId,
+        audioUrl: auto.audioUrl,
+        voiceStyle,
+        reused: true,
+        message: '已使用之前生成的朗读音频',
+      };
+    }
+
+    let audioUrl: string;
+    try {
+      audioUrl = await this.ttsService.synthesize(auto.content, voiceStyle);
+    } catch (error: any) {
+      this.logger.error(`朗读音频生成失败: ${error?.message}`);
+      throw new ServiceUnavailableException('语音合成暂时不可用，请稍后重试');
+    }
+
+    auto.audioUrl = audioUrl;
+    auto.voiceStyle = voiceStyle;
+    await auto.save();
+
+    this.logger.log(`用户 ${userId} 自传朗读音频生成完成: ${autobiographyId}`);
+
+    return {
+      autobiographyId,
+      audioUrl,
+      voiceStyle,
+      reused: false,
+      message: '朗读音频已生成',
+    };
+  }
+
   /**
    * 生成朗读视频（仿真形象）
-   * 流程：获取自传 -> 合成语音 -> 生成形象视频 -> 合成输出
+   * 说明：TTS/数字人/视频合成本地未接入，若 ENABLE_VIDEO_GENERATION=false 则整体关闭该功能，
+   * 避免向前端返回不存在的假视频地址。
    */
   async generateVideo(userId: string, dto: GenerateVideoDto) {
     const { autobiographyId, avatarImageUrl, voiceStyle = 1 } = dto;
+
+    if (!this.isVideoEnabled()) {
+      throw new ServiceUnavailableException('朗读视频功能暂未开放，敬请期待');
+    }
 
     const auto = await this.autoModel.findById(autobiographyId).exec();
     if (!auto || auto.userId !== userId || auto.status === 2) {
@@ -334,47 +397,26 @@ ${storyTexts}
   }
 
   /**
-   * 文本转语音（调用讯飞TTS或其他TTS服务）
+   * 视频流程中的语音合成步骤，复用 TtsService
    */
   private async textToSpeech(text: string, voiceStyle: number): Promise<string> {
-    // TODO: 接入真实TTS服务（讯飞、阿里云、腾讯云等）
-    // 当前返回模拟URL
-    const audioPath = `uploads/tts_${crypto.randomBytes(8).toString('hex')}.mp3`;
-    this.logger.log(`TTS转换: ${text.substring(0, 50)}... (风格: ${voiceStyle})`);
-
-    // 模拟TTS过程（实际应调用第三方API）
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-
-    return `https://your-cdn.com/${audioPath}`;
+    return this.ttsService.synthesize(text, voiceStyle);
   }
 
   /**
-   * 生成仿真形象（AI生成老人形象）
+   * 生成仿真形象（待接入AI形象生成服务）
    */
   private async generateAvatar(): Promise<string> {
-    // TODO: 接入AI形象生成服务（如D-ID、腾讯智影等）
-    // 当前返回模拟URL
-    const avatarPath = `uploads/avatar_${crypto.randomBytes(8).toString('hex')}.png`;
     this.logger.log('AI生成仿真形象');
-
-    // 模拟AI生成过程
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-
-    return `https://your-cdn.com/${avatarPath}`;
+    throw new Error('AI形象生成服务未接入');
   }
 
   /**
-   * 合成视频（将形象图片+语音合成视频）
+   * 合成视频（待接入FFmpeg/视频合成API）
    */
   private async composeVideo(avatarUrl: string, audioUrl: string, taskId: string): Promise<string> {
-    // TODO: 使用FFmpeg合成视频，或调用视频合成API
-    const videoPath = `uploads/video_${taskId}.mp4`;
-
-    // 模拟视频合成过程（实际应调用FFmpeg或云服务）
-    this.logger.log(`合成视频: avatar=${avatarUrl}, audio=${audioUrl}`);
-    await new Promise((resolve) => setTimeout(resolve, 5000));
-
-    return `https://your-cdn.com/${videoPath}`;
+    this.logger.log(`合成视频: avatar=${avatarUrl}, audio=${audioUrl}, taskId=${taskId}`);
+    throw new Error('视频合成服务未接入');
   }
 
   /**

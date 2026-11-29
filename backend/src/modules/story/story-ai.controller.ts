@@ -104,6 +104,23 @@ export class StoryAiController {
   }
 
   /**
+   * 生成朗读音频（仅语音，不做视频）
+   * POST /api/v1/stories/ai/audio
+   */
+  @Post('audio')
+  @HttpCode(HttpStatus.OK)
+  async generateAudio(
+    @CurrentUser() user: UserPayload,
+    @Body() dto: GenerateVideoDto,
+  ) {
+    const result = await this.storyAiService.generateAudio(user.userId, dto);
+    return {
+      message: result.message,
+      data: result,
+    };
+  }
+
+  /**
    * 生成朗读视频
    * POST /api/v1/stories/ai/video
    */

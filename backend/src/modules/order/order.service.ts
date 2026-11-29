@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentFactory } from './providers/payment-factory';
-import type { NotifyResult } from './interfaces/payment-provider.interface';
+import type { NotifyResult, CreatePaymentResult } from './interfaces/payment-provider.interface';
 
 @Injectable()
 export class OrderService {
@@ -63,7 +63,11 @@ export class OrderService {
   }
 
   /**
-   * 创建待支付订单。订单创建不会改变支付状态或用户权益。
+   * 创建待支付订单。
+   *
+   * 订单必然落库（status=0 待支付），即使支付渠道下单失败也要留下记录：
+   * 否则用户「点了没反应」，客服/运营无法定位是渠道故障还是用户放弃。
+   * 失败详情写入错误日志与该订单的 payment 流水，便于对账与后续补单。
    */
   async createOrder(userId: string, serviceId: string, paymentMethod: string) {
     if (!['wechat', 'alipay'].includes(paymentMethod)) {
@@ -82,9 +86,12 @@ export class OrderService {
       throw new NotFoundException('用户不存在');
     }
 
+    const orderNo = `ORD${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
+    // 先落库，保证任何后续失败都有据可查
     const order = await this.prisma.order.create({
       data: {
-        orderNo: `ORD${Date.now()}${Math.floor(Math.random() * 1000)}`,
+        orderNo,
         userId: BigInt(userId),
         serviceId: BigInt(serviceId),
         serviceTime: new Date(),
@@ -96,14 +103,48 @@ export class OrderService {
       },
     });
 
-    // 通过支付 provider 获取支付参数
     const provider = this.paymentFactory.getProvider(paymentMethod);
-    const paymentResult = await provider.createPayment({
-      orderNo: order.orderNo,
-      amount: Number(order.finalPrice),
-      subject: service.name,
-      userId,
+    const paymentNo = `PAY${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
+    let paymentResult: CreatePaymentResult | undefined;
+    let failReason = '';
+    try {
+      paymentResult = await provider.createPayment({
+        orderNo,
+        amount: Number(service.price),
+        subject: service.name,
+        userId,
+      });
+      if (!paymentResult.success) {
+        failReason = paymentResult.message || '支付渠道下单失败';
+      }
+    } catch (e: any) {
+      failReason = e?.message || '支付渠道异常';
+      this.logger.error(
+        `创建支付失败: orderNo=${orderNo}, method=${paymentMethod}, error=${failReason}`,
+      );
+    }
+
+    // 支付失败也记流水（status=2），便于统计失败率与排查原因
+    await this.prisma.payment.create({
+      data: {
+        orderId: order.id,
+        userId: order.userId,
+        paymentNo,
+        amount: order.finalPrice,
+        paymentMethod,
+        status: failReason ? 2 : 0,
+        thirdPartyResponse: failReason || null,
+      },
     });
+
+    if (failReason || !paymentResult) {
+      throw new ServiceUnavailableException(
+        !paymentResult || failReason.includes('未接入') || failReason.includes('未配置')
+          ? '该支付方式暂未开通，请稍后重试'
+          : '支付服务暂时不可用，请稍后重试',
+      );
+    }
 
     return {
       success: true,

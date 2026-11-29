@@ -6,6 +6,7 @@ import { SparkService } from './services/spark.service';
 import { SpeechRecognitionService } from './services/speech-recognition.service';
 import { MemoryService } from './services/memory.service';
 import { ModelRouterService } from './services/model-router.service';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatDto } from './dto/chat.dto';
 import { VoiceToTextDto } from './dto/voice-to-text.dto';
@@ -25,6 +26,7 @@ export class AiService {
     private memoryService: MemoryService,
     private modelRouterService: ModelRouterService,
     private prismaService: PrismaService,
+    private configService: ConfigService,
   ) {}
 
   /**
@@ -216,16 +218,19 @@ export class AiService {
   }
 
   /**
-   * 结束对话
-   */
-  /**
    * AI陪伴人设提示词
-   * TODO: 后续可按用户订阅等级/个性化配置动态生成
+   * 可通过 AI_PERSONA_PROMPT 环境变量按产品形态定制，未配置时使用默认人设
    */
   private getPersonaPrompt(): string {
-    return '你是一位温暖耐心的AI陪伴助手，服务对象是老年人。用亲切口语化的中文交流，语速平缓，多关怀对方的身体和情绪，避免专业术语。';
+    return (
+      this.configService.get<string>('AI_PERSONA_PROMPT') ||
+      '你是一位温暖耐心的AI陪伴助手，服务对象是老年人。用亲切口语化的中文交流，语速平缓，多关怀对方的身体和情绪，避免专业术语。'
+    );
   }
 
+  /**
+   * 结束对话
+   */
   async endConversation(userId: string, conversationId: string) {
     const conversation = await this.conversationModel.findById(conversationId).exec();
 
