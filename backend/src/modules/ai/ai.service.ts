@@ -4,6 +4,8 @@ import { Model } from 'mongoose';
 import { Conversation, ConversationDocument } from './schemas/conversation.schema';
 import { SparkService } from './services/spark.service';
 import { SpeechRecognitionService } from './services/speech-recognition.service';
+import { MemoryService } from './services/memory.service';
+import { ModelRouterService } from './services/model-router.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatDto } from './dto/chat.dto';
 import { VoiceToTextDto } from './dto/voice-to-text.dto';
@@ -20,6 +22,8 @@ export class AiService {
     @InjectModel(Conversation.name) private conversationModel: Model<ConversationDocument>,
     private sparkService: SparkService,
     private speechRecognitionService: SpeechRecognitionService,
+    private memoryService: MemoryService,
+    private modelRouterService: ModelRouterService,
     private prismaService: PrismaService,
   ) {}
 
@@ -89,13 +93,22 @@ export class AiService {
       timestamp: new Date(),
     });
 
-    // 调用AI服务获取回复
-    const messages = conversation.messages.map((msg) => ({
-      role: msg.role,
-      content: msg.content,
-    }));
-    
-    const aiReply = await this.sparkService.chat(messages);
+    // 调用AI服务获取回复：长期记忆（摘要+事实画像）+ 最近N轮消息
+    const { systemPrompt } = await this.memoryService.buildContext(userId, this.getPersonaPrompt());
+
+    const recentLimit = this.memoryService.recentMessageLimit();
+    const recentMessages = conversation.messages
+      .slice(-recentLimit)
+      .map((msg) => ({
+        role: msg.role,
+        content: msg.content,
+      }));
+
+    const messages = [{ role: 'system' as const, content: systemPrompt }, ...recentMessages];
+
+    // 路由：按情感/复杂度规则决定用轻量模型还是重量模型
+    const model = this.modelRouterService.route(dto.message, conversation.messages.length);
+    const aiReply = await this.sparkService.chatWithModel(messages, model);
 
     // 添加AI回复
     conversation.messages.push({
@@ -106,6 +119,14 @@ export class AiService {
 
     // 保存对话
     await conversation.save();
+
+    // 异步更新长期记忆（滚动摘要 + 事实提取），不阻塞聊天主链路
+    if (this.memoryService.shouldExtract(conversation.messages.length)) {
+      void this.memoryService.updateMemoryAfterChat(userId, {
+        user: dto.message,
+        assistant: aiReply,
+      });
+    }
 
     // 如果未订阅，则扣减免费次数（原子操作，防止并发超扣）
     if (!isSubscribed) {
@@ -197,6 +218,14 @@ export class AiService {
   /**
    * 结束对话
    */
+  /**
+   * AI陪伴人设提示词
+   * TODO: 后续可按用户订阅等级/个性化配置动态生成
+   */
+  private getPersonaPrompt(): string {
+    return '你是一位温暖耐心的AI陪伴助手，服务对象是老年人。用亲切口语化的中文交流，语速平缓，多关怀对方的身体和情绪，避免专业术语。';
+  }
+
   async endConversation(userId: string, conversationId: string) {
     const conversation = await this.conversationModel.findById(conversationId).exec();
 

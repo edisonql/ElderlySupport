@@ -35,7 +35,8 @@ export class SpeechRecognitionService {
     this.apiKey = this.configService.get<string>('XFYUN_API_KEY') || '';
     this.apiSecret = this.configService.get<string>('XFYUN_API_SECRET') || '';
     this.apiUrl = 'wss://iat-api.xfyun.cn/v2/iat'; // 语音听写 API
-    this.enableMock = this.configService.get<string>('ENABLE_MOCK_AI') === 'true';
+    this.enableMock =
+      this.configService.get<string>('ENABLE_MOCK_SPEECH') === 'true';
   }
 
   /**

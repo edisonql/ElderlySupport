@@ -115,7 +115,8 @@ export default {
       this.isLoading = true;
       try {
         const res = await api.order.services({ category: 'ai_companion' });
-        this.services = res.data.list || [];
+        // api.js 已 resolve 响应体，列表直接在 res.list 上
+        this.services = res.list || res.data?.list || [];
         if (this.services.length > 0) {
           // 默认选中第一个（最便宜的），对老年人最友好
           this.selectedId = this.services[0].id;
@@ -139,15 +140,16 @@ export default {
           serviceId: this.selectedId,
           paymentMethod: method
         });
-        
+
         uni.hideLoading();
-        if (!res || res.status !== 0 || !res.orderNo) {
+        // api.js 已 resolve 响应体：{ success, orderNo, amount, ... }
+        if (!res || !res.success || !res.orderNo) {
           throw new Error('订单创建失败');
         }
 
         uni.showModal({
           title: '订单已创建',
-          content: `应付 ¥${res.amount}，支付服务尚未配置，暂不能完成支付。`,
+          content: `订单号 ${res.orderNo}，应付 ¥${res.amount}。支付服务尚未配置，暂不能完成支付。`,
           showCancel: false,
           confirmText: '知道了',
           success: () => {
@@ -308,26 +310,30 @@ $bg-card: #FFFFFF;
     button {
       flex: 1;
       height: 100rpx;
+      min-width: 0;
+      box-sizing: border-box;
+      padding: 0;
+      margin: 0;
       border-radius: 50rpx;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 36rpx;
+      font-size: 32rpx;
       font-weight: bold;
-      
+      white-space: nowrap;
+
       &::after {
         border: none;
       }
     }
-    
+
     .btn-share {
       background: #F0F5F3;
       color: $primary;
-      flex: 0.8;
-      
+
       .btn-icon {
-        margin-right: 12rpx;
-        font-size: 40rpx;
+        margin-right: 8rpx;
+        font-size: 32rpx;
       }
     }
     

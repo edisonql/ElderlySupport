@@ -185,6 +185,16 @@ export default {
     voiceToText: (voiceUrl) => post('/ai/voice-to-text', { voiceUrl }),
   },
 
+  // AI故事服务（智能润色/自传生成/视频）
+  storyAi: {
+    polish: (data) => post('/stories/ai/polish', data),
+    generateAutobiography: (data) => post('/stories/ai/autobiography', data),
+    getAutobiographies: (params) => get('/stories/ai/autobiographies', params),
+    getAutobiographyDetail: (id) => get(`/stories/ai/autobiographies/${id}`),
+    deleteAutobiography: (id) => del(`/stories/ai/autobiographies/${id}`),
+    generateVideo: (data) => post('/stories/ai/video', data),
+  },
+
   // 健康
   health: {
     records: {

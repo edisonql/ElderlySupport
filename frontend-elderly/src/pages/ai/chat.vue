@@ -165,8 +165,13 @@
 <script>
 import api from '@/common/api.js';
 import { formatRelativeTime, showError } from '@/common/utils.js';
+import VoiceInput from '@/components/voice-input.vue';
 
 export default {
+  components: {
+    VoiceInput,
+  },
+
   data() {
     return {
       messages: [],
@@ -290,6 +295,19 @@ export default {
     sendQuickMessage(text) {
       this.inputText = text;
       this.sendMessage();
+    },
+
+    // 语音录制完成
+    handleVoiceRecord(data) {
+      // 录音已上传，文字转换由用户在弹窗内手动触发
+    },
+
+    // 语音转文字完成，填入输入框
+    handleVoiceConvert(data) {
+      this.inputText = this.inputText
+        ? this.inputText + data.text
+        : data.text;
+      this.showVoiceInput = false;
     },
 
     async sendMessage() {
@@ -567,6 +585,8 @@ $bg-soft: #F0E8DE;
   flex: 1;
   padding: 32rpx;
   padding-bottom: 200rpx;
+  box-sizing: border-box;
+  width: 100%;
 }
 
 // 欢迎区域

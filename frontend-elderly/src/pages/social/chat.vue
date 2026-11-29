@@ -230,6 +230,8 @@ export default {
   flex: 1;
   padding: 24rpx 32rpx;
   overflow: hidden;
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .message-row {

@@ -33,6 +33,22 @@
       }
     },
     {
+      "path": "pages/story/autobiography",
+      "style": {
+        "navigationBarTitleText": "人生自传",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
+      "path": "pages/story/autobiography-detail",
+      "style": {
+        "navigationBarTitleText": "自传详情",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black"
+      }
+    },
+    {
       "path": "pages/ai/chat",
       "style": {
         "navigationBarTitleText": "AI陪伴"

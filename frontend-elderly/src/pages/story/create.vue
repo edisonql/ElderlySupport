@@ -47,6 +47,29 @@
         </view>
       </view>
 
+      <!-- AI润色 -->
+      <view class="ai-section">
+        <view class="section-header">
+          <text class="section-title">AI智能助手</text>
+        </view>
+        <view class="ai-options">
+          <view class="ai-item" @click="polishContent" :class="{ disabled: !form.content }">
+            <text class="ai-icon">✨</text>
+            <view class="ai-info">
+              <text class="ai-title">AI润色</text>
+              <text class="ai-desc">让故事更生动流畅</text>
+            </view>
+          </view>
+          <view class="ai-item" @click="goAutobiography">
+            <text class="ai-icon">📖</text>
+            <view class="ai-info">
+              <text class="ai-title">人生自传</text>
+              <text class="ai-desc">整理多个故事成传记</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
       <!-- 语音录入 -->
       <view v-if="showVoiceInput" class="voice-section">
         <view class="section-header">
@@ -292,6 +315,44 @@ export default {
       this.form.voiceDuration = data.duration;
       
       this.closeVoiceInput();
+    },
+
+    // AI润色
+    async polishContent() {
+      if (!this.form.content) {
+        showError('请先输入或录制故事内容');
+        return;
+      }
+
+      try {
+        showLoading('AI润色中...');
+        const result = await api.storyAi.polish({
+          title: this.form.title,
+          content: this.form.content,
+          style: 2, // 文学风格
+        });
+
+        hideLoading();
+
+        if (result.data && result.data.polished) {
+          this.form.title = result.data.polished.title || this.form.title;
+          this.form.content = result.data.polished.content || this.form.content;
+          showSuccess('润色完成，请检查内容');
+        } else {
+          showError('润色返回格式异常');
+        }
+      } catch (error) {
+        hideLoading();
+        console.error('AI润色失败:', error);
+        showError(error.message || 'AI润色服务暂时不可用');
+      }
+    },
+
+    // 跳转到自传生成页面
+    goAutobiography() {
+      uni.navigateTo({
+        url: '/pages/story/autobiography',
+      });
     },
 
     // 发布（使用乐观更新）
@@ -547,6 +608,64 @@ export default {
       .privacy-text {
         font-size: 28rpx;
         color: #666666;
+      }
+    }
+  }
+}
+
+.ai-section {
+  background: #FFFFFF;
+  margin-bottom: 16rpx;
+
+  .section-header {
+    padding: 32rpx 32rpx 16rpx;
+    border-bottom: 1rpx solid #F7F8FA;
+
+    .section-title {
+      font-size: 36rpx;
+      font-weight: 500;
+      color: #333333;
+    }
+  }
+
+  .ai-options {
+    display: flex;
+    gap: 24rpx;
+    padding: 32rpx;
+
+    .ai-item {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 20rpx;
+      padding: 32rpx;
+      background: linear-gradient(135deg, #F0F7FF 0%, #E6F2FF 100%);
+      border-radius: 16rpx;
+      border: 2rpx solid transparent;
+
+      &.disabled {
+        opacity: 0.5;
+      }
+
+      .ai-icon {
+        font-size: 48rpx;
+      }
+
+      .ai-info {
+        flex: 1;
+
+        .ai-title {
+          display: block;
+          font-size: 32rpx;
+          font-weight: 500;
+          color: #333333;
+          margin-bottom: 8rpx;
+        }
+
+        .ai-desc {
+          font-size: 24rpx;
+          color: #666666;
+        }
       }
     }
   }

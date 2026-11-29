@@ -74,6 +74,17 @@ export class AuthService {
    * 验证验证码
    */
   private async verifyCode(phone: string, code: string): Promise<boolean> {
+    // 开发环境万能验证码：需显式开启 ENABLE_MOCK_SMS_CODE=true 且非生产环境，方便本地测试免去取码步骤
+    const mockCode = this.configService.get<string>('MOCK_SMS_CODE') || '123456';
+    if (
+      this.configService.get<string>('NODE_ENV') !== 'production' &&
+      this.configService.get<string>('ENABLE_MOCK_SMS_CODE') === 'true' &&
+      code === mockCode
+    ) {
+      this.logger.warn(`[开发环境] 万能验证码通过校验: ${phone}`);
+      return true;
+    }
+
     const codeKey = `${this.CODE_PREFIX}${phone}`;
     const storedCode = await this.redisService.get(codeKey);
 
