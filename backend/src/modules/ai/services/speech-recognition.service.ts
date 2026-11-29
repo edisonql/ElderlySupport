@@ -9,6 +9,7 @@ import * as net from 'net';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { lookup } from 'dns/promises';
+import { resolveFfmpegPath } from '../../../common/utils/ffmpeg';
 
 const execFilePromise = promisify(execFile);
 const dnsLookup = lookup;
@@ -201,7 +202,7 @@ export class SpeechRecognitionService {
         // -ar 16000: 采样率 16kHz
         // -ac 1: 单声道
         // -f s16le: PCM 16bit 小端序格式
-        await execFilePromise('ffmpeg', [
+        await execFilePromise(resolveFfmpegPath(), [
           '-i', inputFile,
           '-ar', '16000',
           '-ac', '1',
